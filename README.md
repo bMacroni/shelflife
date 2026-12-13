@@ -22,6 +22,10 @@ npm run db:setup             # creates the tables
 npm run dev
 ```
 
+## Life dashboard
+
+A read-only API at `/api/dashboard` gives tonight's dinner and the grocery items still left, behind a secret key. It's off until `SHELFLIFE_DASHBOARD_KEY` is set. How to turn it on and call it: [docs/dashboard-api.md](docs/dashboard-api.md).
+
 Checks: `npm run lint` (type check), `npm test`, `npm run build`.
 
 ## How it's put together
