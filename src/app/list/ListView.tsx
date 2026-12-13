@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { LineSheet, useLongPress } from "@/components/LineSheet";
+import { SwipeRow } from "@/components/SwipeRow";
 import { groupByStore, type LayoutData } from "@/lib/grouping";
 import type { ListLine } from "@/lib/list";
 import { setHaveIt } from "./actions";
@@ -17,16 +18,53 @@ export function ListView({
 }) {
   const [editing, setEditing] = useState<ListLine | null>(null);
   const [showHave, setShowHave] = useState(false);
-  const active = lines.filter((l) => !l.have_it);
-  const have = lines.filter((l) => l.have_it);
+  // "Have it" marks shown right away, before the server answers.
+  const [marks, setMarks] = useState<Record<string, boolean>>({});
+  const [undo, setUndo] = useState<{ line: ListLine; haveIt: boolean } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [, start] = useTransition();
+
+  // Once the server's lines agree with a mark, the mark isn't needed any more.
+  useEffect(() => {
+    setMarks((m) => {
+      const left = Object.fromEntries(Object.entries(m).filter(([id, v]) => lines.find((l) => l.id === id)?.have_it !== v));
+      return Object.keys(left).length === Object.keys(m).length ? m : left;
+    });
+  }, [lines]);
+  useEffect(() => () => clearTimeout(undoTimer.current), []);
+
+  const shown = lines.map((l) => (l.id in marks ? { ...l, have_it: marks[l.id] } : l));
+  const active = shown.filter((l) => !l.have_it);
+  const have = shown.filter((l) => l.have_it);
   const { unsorted, stores } = groupByStore(active, layout);
+
+  function mark(line: ListLine, haveIt: boolean, offerUndo = true) {
+    setError(null);
+    setMarks((m) => ({ ...m, [line.id]: haveIt }));
+    clearTimeout(undoTimer.current);
+    if (offerUndo) {
+      setUndo({ line, haveIt });
+      undoTimer.current = setTimeout(() => setUndo(null), 5000);
+    } else {
+      setUndo(null);
+    }
+    start(async () => {
+      try {
+        await setHaveIt(line.id, haveIt);
+      } catch {
+        setMarks((m) => ({ ...m, [line.id]: !haveIt }));
+        setError(`${line.item.name} didn't save. Check your connection and try again.`);
+      }
+    });
+  }
 
   return (
     <>
       {unsorted.length > 0 && (
         <section className="mb-5">
           <h2 className="mb-1 font-semibold text-amber-800">Unsorted · press and hold to place</h2>
-          <Lines lines={unsorted} mealTitles={mealTitles} onEdit={setEditing} />
+          <Lines lines={unsorted} mealTitles={mealTitles} onEdit={setEditing} onMark={mark} />
         </section>
       )}
       {stores.map((store) => (
@@ -35,70 +73,100 @@ export function ListView({
           {store.sections.map((section) => (
             <div key={section.sectionId} className="mb-3">
               <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-stone-500">{section.name}</h3>
-              <Lines lines={section.lines} mealTitles={mealTitles} onEdit={setEditing} />
+              <Lines lines={section.lines} mealTitles={mealTitles} onEdit={setEditing} onMark={mark} />
             </div>
           ))}
         </section>
       ))}
       {active.length === 0 && <p className="text-stone-500">Nothing on the list yet. Plan a meal or add a staple.</p>}
+      {active.length > 0 && <p className="mb-2 text-center text-xs text-stone-400">Swipe an item left if you already have it.</p>}
       {have.length > 0 && (
         <section className="mt-6">
           <button className="text-sm text-stone-500 underline" onClick={() => setShowHave(!showHave)}>
             {have.length} skipped this week (already have them)
           </button>
-          {showHave && <Lines lines={have} mealTitles={mealTitles} onEdit={setEditing} />}
+          {showHave && <Lines lines={have} mealTitles={mealTitles} onEdit={setEditing} onMark={mark} />}
         </section>
       )}
       {editing && <LineSheet line={editing} layout={layout} onClose={() => setEditing(null)} />}
+      {(undo || error) && (
+        <div className="fixed inset-x-0 bottom-20 z-20 mx-auto flex max-w-xl px-4" role="status">
+          <div className="flex w-full items-center justify-between gap-3 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-lg">
+            <span>
+              {error ?? (undo!.haveIt ? `${undo!.line.item.name}: have it this week` : `${undo!.line.item.name} is back on the list`)}
+            </span>
+            {!error && (
+              <button className="font-semibold text-brand-light underline" onClick={() => mark(undo!.line, !undo!.haveIt, false)}>
+                Undo
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </>
   );
 }
+
+type Mark = (line: ListLine, haveIt: boolean) => void;
 
 function Lines({
   lines,
   mealTitles,
   onEdit,
+  onMark,
 }: {
   lines: ListLine[];
   mealTitles: Record<string, string>;
   onEdit: (l: ListLine) => void;
+  onMark: Mark;
 }) {
   return (
-    <ul className="card divide-y divide-stone-100">
+    <ul className="card divide-y divide-stone-100 overflow-hidden">
       {lines.map((line) => (
-        <Row key={line.id} line={line} mealTitles={mealTitles} onEdit={onEdit} />
+        <Row key={line.id} line={line} mealTitles={mealTitles} onEdit={onEdit} onMark={onMark} />
       ))}
     </ul>
   );
 }
 
-function Row({ line, mealTitles, onEdit }: { line: ListLine; mealTitles: Record<string, string>; onEdit: (l: ListLine) => void }) {
+function Row({
+  line,
+  mealTitles,
+  onEdit,
+  onMark,
+}: {
+  line: ListLine;
+  mealTitles: Record<string, string>;
+  onEdit: (l: ListLine) => void;
+  onMark: Mark;
+}) {
   const [open, setOpen] = useState(false);
-  const [pending, start] = useTransition();
   const press = useLongPress(() => onEdit(line));
   const meals = line.sources.map((id) => mealTitles[id]).filter(Boolean);
 
   return (
     <li className="select-none">
-      <button
-        className="flex min-h-12 w-full items-center gap-2 px-4 py-2 text-left"
-        {...press}
-        onClick={() => !press.wasLongPress() && setOpen(!open)}
-      >
-        <span className={`flex-1 ${line.checked ? "text-stone-400 line-through" : ""}`}>
-          {line.item.name}
-          {line.quantity_text && <span className="text-stone-500">, {line.quantity_text}</span>}
-        </span>
-        {!line.item.confirmed && line.item.source === "ai" && (
-          <span className="h-2 w-2 rounded-full bg-amber-500" title="Guessed placement" aria-label="Guessed placement" />
-        )}
-        {line.origin === "staple" && <span className="text-xs text-stone-400">staple</span>}
-      </button>
+      <SwipeRow label={line.have_it ? "Put back" : "Have it"} onSwipe={() => onMark(line, !line.have_it)}>
+        <button
+          className="flex min-h-12 w-full items-center gap-2 px-4 py-2 text-left"
+          {...press}
+          onClick={() => !press.wasLongPress() && setOpen(!open)}
+        >
+          <span className={`flex-1 ${line.checked ? "text-stone-400 line-through" : ""}`}>
+            {line.item.name}
+            {line.quantity_text && <span className="text-stone-500">, {line.quantity_text}</span>}
+          </span>
+          {!line.item.confirmed && line.item.source === "ai" && (
+            <span className="h-2 w-2 rounded-full bg-amber-500" title="Guessed placement" aria-label="Guessed placement" />
+          )}
+          {line.origin === "staple" && <span className="text-xs text-stone-400">staple</span>}
+        </button>
+      </SwipeRow>
       {open && (
         <div className="space-y-2 px-4 pb-3 text-sm">
           {meals.length > 0 && <p className="text-stone-600">For: {meals.join(", ")}</p>}
           <div className="flex gap-2">
-            <button className="btn-secondary text-sm" disabled={pending} onClick={() => start(() => setHaveIt(line.id, !line.have_it))}>
+            <button className="btn-secondary text-sm" onClick={() => onMark(line, !line.have_it)}>
               {line.have_it ? "Put back on the list" : "Have it this week"}
             </button>
             <button className="btn-secondary text-sm" onClick={() => onEdit(line)}>
