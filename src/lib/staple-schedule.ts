@@ -42,3 +42,23 @@ export function describeSchedule(s: PlanStaple, listWeek: string): string {
   if (next === listWeek) return "Every other week, on this week's list";
   return `Every other week, next on the ${formatShortDate(next)} list`;
 }
+
+/** True while a staple is paused until a date that still covers this list week. */
+export function isPausedUntilDate(s: PlanStaple, listWeek: string): boolean {
+  return s.active && !!s.paused_until && s.paused_until >= listWeek;
+}
+
+/** A short line like "Paused until Jan 5, back on the Jan 11 list". Null when not paused until a date. */
+export function describePause(s: PlanStaple, listWeek: string): string | null {
+  if (!isPausedUntilDate(s, listWeek) || !s.paused_until) return null;
+  const back = nextDueWeek(s, listWeek);
+  const until = `Paused until ${formatShortDate(s.paused_until)}`;
+  return back ? `${until}, back on the ${formatShortDate(back)} list` : until;
+}
+
+/** The pause date to save, or null when it's missing or already past. */
+export function pauseDate(value: unknown, today: string): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  if (Number.isNaN(Date.parse(value))) return null;
+  return value >= today ? value : null;
+}

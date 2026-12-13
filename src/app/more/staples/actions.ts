@@ -5,8 +5,8 @@ import { requireHousehold } from "@/lib/household";
 import { parseIngredientLine } from "@/lib/ingredient-parser";
 import { rememberPlacement, resolveItems } from "@/lib/items";
 import { skipStapleForWeek } from "@/lib/list";
-import { removeStaple as removeStapleRow, setStapleActive, setStapleFrequency, upsertStaple } from "@/lib/staples";
-import { frequencySettings, parseFrequency } from "@/lib/staple-schedule";
+import { pauseStapleUntil, removeStaple as removeStapleRow, setStapleActive, setStapleFrequency, upsertStaple } from "@/lib/staples";
+import { frequencySettings, parseFrequency, pauseDate } from "@/lib/staple-schedule";
 import { isValidDate, listWeekFor, todayIn } from "@/lib/week";
 
 function refresh() {
@@ -45,10 +45,19 @@ export async function changeFrequency(formData: FormData) {
   refresh();
 }
 
-/** Pause (until turned back on) or resume a staple. */
+/** Pause (until turned back on) or resume a staple. Resuming also clears a pause date. */
 export async function toggleStaple(formData: FormData) {
   const { household } = await requireHousehold();
   await setStapleActive(household.id, String(formData.get("id")), formData.get("active") !== "true");
+  refresh();
+}
+
+/** Pause until a date. A date in the past is ignored. */
+export async function pauseUntil(formData: FormData) {
+  const { household } = await requireHousehold();
+  const until = pauseDate(formData.get("until"), todayIn(household.time_zone));
+  if (!until) return;
+  await pauseStapleUntil(household.id, String(formData.get("id")), until);
   refresh();
 }
 

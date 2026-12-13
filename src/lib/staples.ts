@@ -48,8 +48,22 @@ export async function setStapleFrequency(householdId: string, id: string, everyN
   ]);
 }
 
+/** Pause until turned back on, or turn back on (which also clears any pause date). */
 export async function setStapleActive(householdId: string, id: string, active: boolean) {
-  await query("update staple set active = $3 where id = $1 and household_id = $2", [id, householdId, active]);
+  await query(
+    `update staple set active = $3, paused_until = case when $3 then null else paused_until end
+     where id = $1 and household_id = $2`,
+    [id, householdId, active],
+  );
+}
+
+/** Keep a staple off the lists until a date, for example during a trip. It comes back on its own. */
+export async function pauseStapleUntil(householdId: string, id: string, until: string) {
+  await query("update staple set active = true, paused_until = $3 where id = $1 and household_id = $2", [
+    id,
+    householdId,
+    until,
+  ]);
 }
 
 export async function removeStaple(householdId: string, id: string) {

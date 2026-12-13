@@ -4,10 +4,10 @@ import { ensureList } from "@/lib/list";
 import { listStaples, skippedItemIds } from "@/lib/staples";
 import { SubmitOnChange } from "@/components/SubmitOnChange";
 import { stapleDueThisWeek } from "@/lib/list-builder";
-import { currentFrequency, describeSchedule } from "@/lib/staple-schedule";
+import { currentFrequency, describePause, describeSchedule, isPausedUntilDate } from "@/lib/staple-schedule";
 import { formatAmount } from "@/lib/units";
-import { listWeekFor, todayIn } from "@/lib/week";
-import { addStaple, changeFrequency, removeStaple, skipThisWeek, toggleStaple } from "./actions";
+import { addDays, listWeekFor, todayIn } from "@/lib/week";
+import { addStaple, changeFrequency, pauseUntil, removeStaple, skipThisWeek, toggleStaple } from "./actions";
 
 function FrequencyOptions() {
   return (
@@ -21,7 +21,8 @@ function FrequencyOptions() {
 
 export default async function StaplesPage() {
   const { household } = await requireHousehold();
-  const listWeek = listWeekFor(todayIn(household.time_zone));
+  const today = todayIn(household.time_zone);
+  const listWeek = listWeekFor(today);
   const list = await ensureList(household.id, listWeek);
   const [staples, layout, skipped] = await Promise.all([
     listStaples(household.id),
@@ -67,15 +68,19 @@ export default async function StaplesPage() {
             const amount = formatAmount({ quantity: s.quantity === null ? null : Number(s.quantity), unit: s.unit });
             const due = stapleDueThisWeek(s, listWeek);
             const isSkipped = due && skipped.has(s.item_id);
+            const datePaused = isPausedUntilDate(s, listWeek);
+            const paused = !s.active || datePaused;
+            const pauseNote = describePause(s, listWeek);
             return (
               <li key={s.id} className="p-4">
-                <p className={`font-medium ${s.active ? "" : "text-stone-400"}`}>
+                <p className={`font-medium ${paused ? "text-stone-400" : ""}`}>
                   {s.item.name}
                   {amount && <span className="font-normal text-stone-500">, {amount}</span>}
                   {!s.active && <span className="ml-2 text-xs">paused</span>}
                   {s.active && isSkipped && <span className="ml-2 text-xs text-amber-700">skipped this week</span>}
                 </p>
-                {s.active && s.every_n_weeks > 1 && (
+                {pauseNote && <p className="text-sm text-amber-700">{pauseNote}</p>}
+                {s.active && !datePaused && s.every_n_weeks > 1 && (
                   <p className="text-sm text-stone-600">{describeSchedule(s, listWeek)}</p>
                 )}
                 <p className="text-sm text-stone-500">
@@ -92,8 +97,8 @@ export default async function StaplesPage() {
                   )}
                   <form action={toggleStaple}>
                     <input type="hidden" name="id" value={s.id} />
-                    <input type="hidden" name="active" value={String(s.active)} />
-                    <button className="btn-secondary text-sm">{s.active ? "Pause" : "Turn back on"}</button>
+                    <input type="hidden" name="active" value={String(!paused)} />
+                    <button className="btn-secondary text-sm">{paused ? "Turn back on" : "Pause"}</button>
                   </form>
                 </div>
                 <details className="mt-2 text-sm">
@@ -113,6 +118,24 @@ export default async function StaplesPage() {
                       >
                         <FrequencyOptions />
                       </SubmitOnChange>
+                    </form>
+                    <form action={pauseUntil}>
+                      <input type="hidden" name="id" value={s.id} />
+                      <label className="mb-1 block text-stone-600" htmlFor={`until-${s.id}`}>
+                        Pause until a date, for example during a trip
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          id={`until-${s.id}`}
+                          type="date"
+                          name="until"
+                          required
+                          min={today}
+                          defaultValue={datePaused && s.paused_until ? s.paused_until : addDays(today, 7)}
+                          className="input"
+                        />
+                        <button className="btn-secondary text-sm">Pause</button>
+                      </div>
                     </form>
                     <form action={removeStaple}>
                       <input type="hidden" name="id" value={s.id} />
