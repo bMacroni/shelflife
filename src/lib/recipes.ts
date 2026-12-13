@@ -50,16 +50,16 @@ export async function saveRecipe(householdId: string, r: NewRecipe): Promise<str
 }
 
 /** Parses each ingredient line, places it in a store and section, and returns the insert to run. */
-async function ingredientInserts(householdId: string, recipeId: string, lines: string[]) {
+async function ingredientInserts(householdId: string, recipeId: string, lines: string[], skipped: Set<string> = new Set()) {
   const parsed = lines.map(parseIngredientLine);
   if (parsed.length === 0) return [];
   const items = await resolveItems(householdId, parsed.map((p) => p.normalized_name));
   return [
     {
-      text: `insert into recipe_ingredient (recipe_id, position, original_text, quantity, unit, item_id, note)
-             select $1, p.position, p.original_text, p.quantity, p.unit, p.item_id, p.note
-             from unnest($2::int[], $3::text[], $4::float8[], $5::text[], $6::uuid[], $7::text[])
-               as p(position, original_text, quantity, unit, item_id, note)`,
+      text: `insert into recipe_ingredient (recipe_id, position, original_text, quantity, unit, item_id, note, skip)
+             select $1, p.position, p.original_text, p.quantity, p.unit, p.item_id, p.note, p.skip
+             from unnest($2::int[], $3::text[], $4::float8[], $5::text[], $6::uuid[], $7::text[], $8::bool[])
+               as p(position, original_text, quantity, unit, item_id, note, skip)`,
       params: [
         recipeId,
         parsed.map((_, i) => i),
@@ -68,6 +68,7 @@ async function ingredientInserts(householdId: string, recipeId: string, lines: s
         parsed.map((p) => p.unit),
         parsed.map((p) => items.get(p.normalized_name)?.id ?? null),
         parsed.map((p) => p.note),
+        parsed.map((p) => skipped.has(p.original_text)),
       ],
     },
   ];
@@ -87,6 +88,12 @@ export type RecipeEdit = {
 export async function updateRecipe(householdId: string, id: string, r: RecipeEdit): Promise<boolean> {
   const owned = await queryOne("select 1 from recipe where id = $1 and household_id = $2", [id, householdId]);
   if (!owned) return false;
+  // Lines turned off before the edit stay off when their text is unchanged.
+  const skippedRows = await query<{ original_text: string }>(
+    "select original_text from recipe_ingredient where recipe_id = $1 and skip",
+    [id],
+  );
+  const skipped = new Set(skippedRows.map((r) => r.original_text));
   await transaction([
     {
       text: `update recipe set title = $3, servings = $4, steps = $5::jsonb, needs_review = $6
@@ -94,7 +101,7 @@ export async function updateRecipe(householdId: string, id: string, r: RecipeEdi
       params: [id, householdId, r.title, r.servings, JSON.stringify(r.steps), r.ingredient_lines.length === 0],
     },
     { text: "delete from recipe_ingredient where recipe_id = $1", params: [id] },
-    ...(await ingredientInserts(householdId, id, r.ingredient_lines)),
+    ...(await ingredientInserts(householdId, id, r.ingredient_lines, skipped)),
   ]);
   // Planned days that use this recipe count as changed, so the other phone and the list refresh.
   await query("update planned_meal set updated_at = now() where household_id = $1 and recipe_id = $2", [householdId, id]);
@@ -159,4 +166,21 @@ export async function deleteRecipe(householdId: string, id: string) {
     },
     { text: "delete from recipe where id = $1 and household_id = $2", params: [id, householdId] },
   ]);
+}
+
+/**
+ * Turn one ingredient of a recipe off (it stays off the shopping list) or back on. Planned days that use the recipe
+ * count as changed, so the list and the other phone pick it up.
+ */
+export async function setIngredientSkip(householdId: string, recipeId: string, ingredientId: string, skip: boolean) {
+  const rows = await query(
+    `update recipe_ingredient ri set skip = $4
+     from recipe r
+     where ri.id = $3 and ri.recipe_id = $2 and r.id = ri.recipe_id and r.household_id = $1
+     returning ri.id`,
+    [householdId, recipeId, ingredientId, skip],
+  );
+  if (rows.length === 0) return false;
+  await query("update planned_meal set updated_at = now() where household_id = $1 and recipe_id = $2", [householdId, recipeId]);
+  return true;
 }

@@ -6,7 +6,7 @@ import { requireHousehold } from "@/lib/household";
 import { setMeal } from "@/lib/plan";
 import { rememberPlacement } from "@/lib/items";
 import {
-  deleteRecipe as deleteRecipeRow, saveRecipe as saveRecipeRow, setFavorite, updateRecipe as updateRecipeRow,
+  deleteRecipe as deleteRecipeRow, saveRecipe as saveRecipeRow, setFavorite, setIngredientSkip, updateRecipe as updateRecipeRow,
 } from "@/lib/recipes";
 import type { Recipe, RecipeStepRow } from "@/lib/types";
 import { isValidDate, weekStart } from "@/lib/week";
@@ -114,4 +114,14 @@ export async function placeIngredient(recipeId: string, itemId: string, storeId:
   await rememberPlacement(household.id, itemId, storeId, sectionId);
   revalidatePath(`/recipes/${recipeId}/edit`);
   revalidatePath("/list");
+}
+
+/** Turn an ingredient off so it stays off the shopping list, or back on. */
+export async function skipIngredient(recipeId: string, ingredientId: string, skip: boolean) {
+  const { household } = await requireHousehold();
+  const ok = await setIngredientSkip(household.id, recipeId, ingredientId, skip);
+  if (!ok) throw new Error("Ingredient not found");
+  revalidatePath(`/recipes/${recipeId}`);
+  revalidatePath("/list");
+  revalidatePath("/week");
 }

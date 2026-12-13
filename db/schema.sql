@@ -98,6 +98,8 @@ create table if not exists recipe_ingredient (
   item_id uuid references item on delete set null,
   note text
 );
+-- Turned off on the recipe: stays off the shopping list (still shown on the recipe to cook from).
+alter table recipe_ingredient add column if not exists skip boolean not null default false;
 create index if not exists recipe_ingredient_recipe_idx on recipe_ingredient (recipe_id);
 
 create table if not exists planned_meal (

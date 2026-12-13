@@ -83,7 +83,7 @@ export async function rebuildList(householdId: string, list: GroceryList, opts: 
     query<{ recipe_id: string; item_id: string | null; quantity: number | null; unit: string | null }>(
       `select i.recipe_id, i.item_id, i.quantity, i.unit
        from recipe_ingredient i join planned_meal m on m.recipe_id = i.recipe_id
-       where m.household_id = $1 and m.date between $2 and $3`,
+       where m.household_id = $1 and m.date between $2 and $3 and not i.skip`,
       [householdId, list.week_start, addDays(list.week_start, 6)],
     ),
     query<PlanStaple>(
