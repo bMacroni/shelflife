@@ -19,3 +19,14 @@ export function reorder<T>(list: T[], from: number, to: number): T[] {
   next.splice(to, 0, moved);
   return next;
 }
+
+/**
+ * How far to scroll the page this frame while a finger drags near an edge: up near the top, down near the bottom
+ * (where the tab dock sits), faster the closer it gets. 0 in the middle of the screen.
+ */
+export function autoScrollStep(clientY: number, viewportHeight: number, edge = 110, maxStep = 14): number {
+  if (clientY < edge) return -Math.ceil(maxStep * Math.min(1, (edge - clientY) / edge));
+  const fromBottom = viewportHeight - clientY;
+  if (fromBottom < edge) return Math.ceil(maxStep * Math.min(1, (edge - fromBottom) / edge));
+  return 0;
+}
