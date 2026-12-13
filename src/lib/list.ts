@@ -46,8 +46,38 @@ export async function loadWeekMeals(householdId: string, week: string): Promise<
   }));
 }
 
+/**
+ * Bring last week's one-off items that nobody checked off (or marked "have it") onto this list.
+ * Only run for the current list week, so looking ahead at next week doesn't pull items early.
+ * A carried line is a normal one-off line here: checking it or marking "have it" sticks, and
+ * "on conflict do nothing" means a line already on this list is never brought back or doubled.
+ */
+export async function carryForwardOneOffs(householdId: string, list: GroceryList) {
+  await query(
+    `insert into list_item (list_id, item_id, store_id, section_id, quantity_text, origin)
+     select $1, li.item_id, li.store_id, li.section_id, li.quantity_text, 'one_off'
+     from list_item li join grocery_list g on g.id = li.list_id
+     where g.household_id = $2 and g.week_start = $3::date - 7
+       and li.origin = 'one_off' and not li.checked and not li.have_it
+     on conflict (list_id, item_id) do nothing`,
+    [list.id, householdId, list.week_start],
+  );
+}
+
+/** Item ids of last week's one-offs still open, to label carried lines "from last week". */
+export async function carriedItemIds(householdId: string, list: GroceryList): Promise<Set<string>> {
+  const rows = await query<{ item_id: string }>(
+    `select li.item_id from list_item li join grocery_list g on g.id = li.list_id
+     where g.household_id = $1 and g.week_start = $2::date - 7
+       and li.origin = 'one_off' and not li.checked and not li.have_it`,
+    [householdId, list.week_start],
+  );
+  return new Set(rows.map((r) => r.item_id));
+}
+
 /** Recompute recipe and staple lines for the week. Check-offs and "have it" marks survive. */
-export async function rebuildList(householdId: string, list: GroceryList) {
+export async function rebuildList(householdId: string, list: GroceryList, opts: { carryForward?: boolean } = {}) {
+  if (opts.carryForward) await carryForwardOneOffs(householdId, list);
   const [meals, ingredients, staples, existing] = await Promise.all([
     loadWeekMeals(householdId, list.week_start),
     query<{ recipe_id: string; item_id: string | null; quantity: number | null; unit: string | null }>(
@@ -108,7 +138,10 @@ export async function rebuildList(householdId: string, list: GroceryList) {
   }
 }
 
-export type ListLine = ListItem & { item: Pick<Item, "id" | "name" | "confirmed" | "source"> };
+export type ListLine = ListItem & {
+  item: Pick<Item, "id" | "name" | "confirmed" | "source">;
+  from_last_week?: boolean; // a one-off brought over from last week's list
+};
 
 export async function loadListLines(listId: string): Promise<ListLine[]> {
   const rows = await query<ListItem & { item_name: string; item_confirmed: boolean; item_source: Item["source"] }>(
