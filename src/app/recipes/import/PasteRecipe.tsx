@@ -5,8 +5,8 @@ import { parseRecipeText, pasteWarning } from "@/lib/recipe-text";
 import { RecipeForm, type FormPreview } from "./RecipeForm";
 
 /** Paste a recipe's text when a site won't let the app read the link. */
-export function PasteRecipe({ url, planDate }: { url: string; planDate: string }) {
-  const [text, setText] = useState("");
+export function PasteRecipe({ url, planDate, initialText = "" }: { url: string; planDate: string; initialText?: string }) {
+  const [text, setText] = useState(initialText);
   const [link, setLink] = useState(url);
   const [preview, setPreview] = useState<FormPreview | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
