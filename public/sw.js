@@ -3,7 +3,7 @@
 // Built files (/_next/static) never change once deployed, so they come from the saved copy first.
 // Check-offs made with no signal wait in the page itself (see ShopMode) and are sent when the signal returns.
 
-const VERSION = "v1";
+const VERSION = "v2"; // a new version clears the older saved copies when it takes over
 const PAGES = `shelflife-pages-${VERSION}`;
 const STATIC = `shelflife-static-${VERSION}`;
 const OFFLINE_PAGES = /^\/list(\/|$)/; // the List tab and Shop mode
@@ -33,7 +33,11 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname.startsWith("/_next/static/") || /^\/icon[^/]*\.(svg|png)$/.test(url.pathname) || url.pathname === "/manifest.webmanifest") {
+  // The app manifest is never saved here: Android reads it when installing, and a stale copy would hide new
+  // features such as the share target.
+  if (url.pathname === "/manifest.webmanifest") return;
+
+  if (url.pathname.startsWith("/_next/static/") || /^\/icon[^/]*\.(svg|png)$/.test(url.pathname)) {
     event.respondWith(cacheFirst(request));
     return;
   }
