@@ -39,7 +39,9 @@ export function ShopMode({
   const [editing, setEditing] = useState<ListLine | null>(null);
   const store = layout.stores.find((s) => s.id === storeId)!;
   const either = layout.stores.find((s) => s.is_either);
-  const otherStore = layout.stores.find((s) => !s.is_either && s.id !== storeId);
+  const otherStores = layout.stores.filter((s) => !s.is_either && s.id !== storeId);
+  // With one other store, "Out?" moves an item there in one tap. With more, it asks which store.
+  const otherStore = otherStores.length === 1 ? otherStores[0] : undefined;
 
   const queueRef = useRef<Queue>([]);
   const saveQueue = useCallback(
@@ -173,15 +175,18 @@ export function ShopMode({
             <Icon name="check" size={18} />
             Done
           </Link>
-          {otherStore && (
-            <Link
-              href={`/list/shop/${otherStore.id}?week=${week}`}
-              className="flex items-center gap-1.5 rounded-full border-2 border-current px-4 py-2 text-sm font-bold"
-            >
-              {otherStore.name}
-              <Icon name="arrowRight" size={16} />
-            </Link>
-          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            {otherStores.map((o) => (
+              <Link
+                key={o.id}
+                href={`/list/shop/${o.id}?week=${week}`}
+                className="flex items-center gap-1.5 rounded-full border-2 border-current px-4 py-2 text-sm font-bold"
+              >
+                {o.name}
+                <Icon name="arrowRight" size={16} />
+              </Link>
+            ))}
+          </div>
         </div>
         <p className="text-xs font-bold uppercase tracking-wide opacity-75">Shopping</p>
         <h1 className="font-display text-4xl font-extrabold uppercase leading-none">{store.name}</h1>
@@ -222,9 +227,9 @@ export function ShopMode({
                     <ShopRow
                       key={line.id}
                       line={line}
-                      otherStoreName={otherStore?.name}
+                      otherStoreName={otherStore?.name ?? (otherStores.length > 1 ? "another store" : undefined)}
                       onToggle={() => toggle(line)}
-                      onMove={() => moveToOther(line)}
+                      onMove={() => (otherStore ? moveToOther(line) : setEditing(line))}
                       onEdit={() => setEditing(line)}
                     />
                   ))}

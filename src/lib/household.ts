@@ -101,3 +101,42 @@ export async function saveSectionOrder(householdId: string, storeId: string, sec
     [householdId, storeId, sectionIds],
   );
 }
+
+/**
+ * Add a store. It goes after the other stores (Either stays last) and starts with the
+ * first store's walking order, which can be changed on the Stores page.
+ * Returns the new store's id, or null if the household already has a store by that name.
+ */
+export async function addStore(householdId: string, name: string): Promise<string | null> {
+  const taken = await queryOne<{ id: string }>("select id from store where household_id = $1 and lower(name) = lower($2)", [
+    householdId,
+    name,
+  ]);
+  if (taken) return null;
+  const row = await queryOne<{ id: string }>(
+    `with template as (
+       select id from store where household_id = $1 and not is_either order by sort limit 1
+     ),
+     ins as (
+       insert into store (household_id, name, sort, is_either)
+       select $1, $2, coalesce(max(sort) filter (where not is_either), 0) + 1, false from store where household_id = $1
+       on conflict (household_id, name) do nothing
+       returning id, sort
+     ),
+     bump as (
+       update store set sort = greatest(sort, (select sort from ins) + 1)
+       where household_id = $1 and is_either and exists (select 1 from ins)
+     ),
+     ord as (
+       insert into store_section_order (store_id, section_id, position)
+       select ins.id, s.id, coalesce(o.position, 99)::smallint
+       from ins
+       cross join section s
+       left join store_section_order o on o.section_id = s.id and o.store_id = (select id from template)
+       where s.household_id = $1
+     )
+     select id from ins`,
+    [householdId, name],
+  );
+  return row?.id ?? null;
+}
