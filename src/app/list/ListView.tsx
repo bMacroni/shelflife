@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { Icon } from "@/components/Icon";
 import { LineSheet, useLongPress } from "@/components/LineSheet";
+import { useLiveList } from "@/components/useLiveList";
 import { groupByStore, type LayoutData } from "@/lib/grouping";
 import type { ListLine } from "@/lib/list";
 import { removeFromList, setChecked, setHaveIt } from "./actions";
@@ -13,12 +14,18 @@ const STORE_TONES = ["bg-brand text-night", "bg-coral text-night", "bg-day-tue t
 const SECTION_TONES = ["bg-pink", "bg-amber", "bg-lilac", "bg-coral", "bg-day-sat", "bg-brand"];
 
 export function ListView({
-  lines,
+  listId,
+  version,
+  lines: serverLines,
+  carriedIds,
   layout,
   mealTitles,
   week,
 }: {
+  listId: string;
+  version: string;
   lines: ListLine[];
+  carriedIds: string[];
   layout: LayoutData;
   mealTitles: Record<string, string>;
   week: string;
@@ -38,6 +45,18 @@ export function ListView({
   const [error, setError] = useState<string | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [, start] = useTransition();
+
+  // Lines from the other phone, newer than the page. Fresh lines from the server replace them.
+  const [live, setLive] = useState<{ lines: ListLine[]; base: ListLine[] } | null>(null);
+  const lines = live && live.base === serverLines ? live.lines : serverLines;
+  const carried = useRef(new Set(carriedIds));
+  carried.current = new Set(carriedIds);
+  const saved = useLiveList(listId, version, (fresh) =>
+    setLive({
+      base: serverLines,
+      lines: fresh.map((l) => ({ ...l, from_last_week: l.origin === "one_off" && carried.current.has(l.item_id) })),
+    }),
+  );
 
   // Once the server's lines agree with a mark, the mark isn't needed any more.
   useEffect(() => {
@@ -77,6 +96,7 @@ export function ListView({
     start(async () => {
       try {
         await setHaveIt(line.id, haveIt);
+        saved();
       } catch {
         setMarks((m) => ({ ...m, [line.id]: !haveIt }));
         setError(`${line.item.name} didn't save. Check your connection and try again.`);
@@ -91,6 +111,7 @@ export function ListView({
     start(async () => {
       try {
         await setChecked(line.id, false);
+        saved();
       } catch {
         setUnchecks((u) => {
           const next = new Set(u);
@@ -117,6 +138,7 @@ export function ListView({
     start(async () => {
       try {
         await removeFromList(line.id);
+        saved();
       } catch {
         setRemoved((r) => {
           const next = new Set(r);
