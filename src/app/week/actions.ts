@@ -62,12 +62,13 @@ export async function copyLastWeek(formData: FormData) {
   redirect(`/week?start=${start}&copied=${copied}`);
 }
 
-/** Set how many servings a day's recipe should make. "reset" goes back to what the recipe makes. */
+/** Set how many servings a day's recipe should make. "recipe" goes back to what the recipe makes. */
 export async function setServingsForm(formData: FormData) {
   const date = String(formData.get("date"));
   if (!isValidDate(date)) throw new Error("Bad date");
-  const n = Math.round(Number(formData.get("servings")));
-  const servings = formData.get("reset") || !Number.isFinite(n) || n < 1 ? null : Math.min(n, 100);
+  const raw = String(formData.get("servings") ?? "");
+  const n = Math.round(Number(raw));
+  const servings = raw === "recipe" || !Number.isFinite(n) || n < 1 ? null : Math.min(n, 100);
   const { household } = await requireHousehold();
   await setServings(household.id, date, servings);
   revalidatePath("/week");
