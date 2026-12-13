@@ -5,6 +5,7 @@ import { requireHousehold } from "@/lib/household";
 import { getRecipe } from "@/lib/recipes";
 import { addDays, DAY_NAMES, formatShortDate, todayIn, weekDates, weekStart } from "@/lib/week";
 import { addToDay, deleteRecipe, toggleFavorite } from "../actions";
+import { ScaledIngredients } from "./ScaledIngredients";
 
 export default async function RecipeDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -59,17 +60,13 @@ export default async function RecipeDetail({ params }: { params: Promise<{ id: s
         <button className="btn-primary">Add</button>
       </form>
 
-      <h2 className="mb-2 text-lg font-semibold">Ingredients</h2>
       {ingredients.length === 0 ? (
-        <p className="mb-6 text-stone-500">No ingredients saved. Open the source to check them.</p>
+        <>
+          <h2 className="mb-2 text-lg font-semibold">Ingredients</h2>
+          <p className="mb-6 text-stone-500">No ingredients saved. Tap Edit to add them, or open the source to check them.</p>
+        </>
       ) : (
-        <ul className="card mb-6 divide-y divide-stone-100">
-          {ingredients.map((ing) => (
-            <li key={ing.id} className="px-4 py-2">
-              {ing.original_text}
-            </li>
-          ))}
-        </ul>
+        <ScaledIngredients lines={ingredients.map((i) => ({ id: i.id, text: i.original_text }))} makes={recipe.servings} />
       )}
 
       {recipe.steps.length > 0 && (

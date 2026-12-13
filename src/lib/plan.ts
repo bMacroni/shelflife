@@ -15,8 +15,21 @@ export async function setMeal(
   await query(
     `insert into planned_meal (household_id, date, recipe_id, free_text) values ($1, $2, $3, $4)
      on conflict (household_id, date)
-     do update set recipe_id = excluded.recipe_id, free_text = excluded.free_text, updated_at = now()`,
+     do update set recipe_id = excluded.recipe_id, free_text = excluded.free_text,
+                   -- servings belong to the recipe that was planned; a different meal starts at its own size
+                   servings = case when planned_meal.recipe_id is not distinct from excluded.recipe_id
+                                   then planned_meal.servings end,
+                   updated_at = now()`,
     [householdId, date, values.recipe_id, values.free_text],
+  );
+}
+
+/** How many servings to make on a day. The grocery list scales the recipe's amounts to match. Null means as written. */
+export async function setServings(householdId: string, date: string, servings: number | null) {
+  await query(
+    `update planned_meal set servings = $3, updated_at = now()
+     where household_id = $1 and date = $2 and recipe_id is not null`,
+    [householdId, date, servings],
   );
 }
 
