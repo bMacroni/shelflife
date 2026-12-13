@@ -1,0 +1,27 @@
+import Link from "next/link";
+import { Page } from "@/components/TabBar";
+import { signOut } from "../auth-actions";
+
+export default function MorePage() {
+  return (
+    <Page title="More">
+      <ul className="card divide-y divide-stone-100">
+        <li>
+          <Link href="/more/staples" className="block px-4 py-4 font-medium">
+            Staples
+            <span className="block text-sm font-normal text-stone-500">Milk, eggs and the rest of every week&apos;s list</span>
+          </Link>
+        </li>
+        <li>
+          <Link href="/more/household" className="block px-4 py-4 font-medium">
+            Household
+            <span className="block text-sm font-normal text-stone-500">Who&apos;s in, and the invite link</span>
+          </Link>
+        </li>
+      </ul>
+      <form action={signOut} className="mt-6">
+        <button className="text-sm text-stone-500 underline">Sign out</button>
+      </form>
+    </Page>
+  );
+}

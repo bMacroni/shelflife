@@ -1,0 +1,10 @@
+{
+  "name": "Shelf Life",
+  "short_name": "Shelf Life",
+  "description": "Plan the week's dinners, save recipes from links, and shop one list split by store.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fafaf9",
+  "theme_color": "#2f6f4e",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}

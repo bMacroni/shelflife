@@ -1,0 +1,80 @@
+"use server";
+
+import { redirect } from "next/navigation";
+import { revalidatePath } from "next/cache";
+import { requireHousehold } from "@/lib/household";
+import { setMeal } from "@/lib/plan";
+import { deleteRecipe as deleteRecipeRow, saveRecipe as saveRecipeRow, setFavorite } from "@/lib/recipes";
+import type { Recipe, RecipeStepRow } from "@/lib/types";
+import { isValidDate, weekStart } from "@/lib/week";
+
+const METHODS: Recipe["import_method"][] = ["jsonld", "microdata", "ai", "manual", "link_only"];
+
+function intOrNull(value: FormDataEntryValue | null): number | null {
+  const n = Number(value);
+  return value !== null && value !== "" && Number.isFinite(n) && n > 0 ? Math.min(Math.round(n), 32000) : null;
+}
+
+/** Save an imported (or hand-fixed) recipe, and plan it if it came from a day on the Week tab. */
+export async function saveRecipe(formData: FormData) {
+  const { household } = await requireHousehold();
+  let steps: RecipeStepRow[] = [];
+  try {
+    const raw = JSON.parse(String(formData.get("steps") ?? "[]"));
+    if (Array.isArray(raw)) steps = raw.filter((s) => s && typeof s.text === "string");
+  } catch {
+    steps = [];
+  }
+  const lines = String(formData.get("ingredients") ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const method = String(formData.get("import_method")) as Recipe["import_method"];
+
+  const id = await saveRecipeRow(household.id, {
+    title: String(formData.get("title") ?? "").trim() || "Untitled recipe",
+    source_url: String(formData.get("source_url") ?? "").trim() || null,
+    image_url: String(formData.get("image_url") ?? "").trim() || null,
+    servings: intOrNull(formData.get("servings")),
+    prep_min: intOrNull(formData.get("prep_min")),
+    cook_min: intOrNull(formData.get("cook_min")),
+    steps,
+    import_method: METHODS.includes(method) ? method : "manual",
+    needs_review: lines.length === 0,
+    ingredient_lines: lines,
+  });
+
+  revalidatePath("/recipes");
+  const planDate = String(formData.get("plan_date") ?? "");
+  if (isValidDate(planDate)) {
+    await setMeal(household.id, planDate, { recipe_id: id, free_text: null });
+    revalidatePath("/week");
+    redirect(`/week?start=${weekStart(planDate)}`);
+  }
+  redirect(`/recipes/${id}`);
+}
+
+export async function toggleFavorite(formData: FormData) {
+  const { household } = await requireHousehold();
+  const id = String(formData.get("id"));
+  await setFavorite(household.id, id, formData.get("favorite") !== "true");
+  revalidatePath(`/recipes/${id}`);
+  revalidatePath("/recipes");
+}
+
+export async function deleteRecipe(formData: FormData) {
+  const { household } = await requireHousehold();
+  await deleteRecipeRow(household.id, String(formData.get("id")));
+  revalidatePath("/recipes");
+  revalidatePath("/week");
+  redirect("/recipes");
+}
+
+export async function addToDay(formData: FormData) {
+  const { household } = await requireHousehold();
+  const date = String(formData.get("date"));
+  if (!isValidDate(date)) return;
+  await setMeal(household.id, date, { recipe_id: String(formData.get("id")), free_text: null });
+  revalidatePath("/week");
+  redirect(`/week?start=${weekStart(date)}`);
+}
