@@ -88,3 +88,16 @@ export async function loadLayout(householdId: string): Promise<Layout> {
   ]);
   return { stores, sections, order };
 }
+
+/** Save a store's walking order: the household's sections, first to last. Sections left out keep their place. */
+export async function saveSectionOrder(householdId: string, storeId: string, sectionIds: string[]) {
+  await query(
+    `insert into store_section_order (store_id, section_id, position)
+     select $2::uuid, s.id, o.pos::smallint
+     from unnest($3::uuid[]) with ordinality as o(id, pos)
+     join section s on s.id = o.id and s.household_id = $1
+     where exists (select 1 from store where id = $2::uuid and household_id = $1)
+     on conflict (store_id, section_id) do update set position = excluded.position`,
+    [householdId, storeId, sectionIds],
+  );
+}
