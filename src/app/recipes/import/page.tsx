@@ -3,13 +3,13 @@ import { Page } from "@/components/TabBar";
 import { ImportPreview } from "./ImportPreview";
 import { PasteRecipe } from "./PasteRecipe";
 
-export default async function ImportPage({ searchParams }: { searchParams: Promise<{ url?: string; date?: string; mode?: string }> }) {
-  const { url, date, mode } = await searchParams;
+export default async function ImportPage({ searchParams }: { searchParams: Promise<{ url?: string; date?: string; mode?: string; text?: string }> }) {
+  const { url, date, mode, text } = await searchParams;
   const planDate = date ?? "";
   if (mode === "paste") {
     return (
       <Page title="Paste a recipe">
-        <PasteRecipe url={url ?? ""} planDate={planDate} />
+        <PasteRecipe url={url ?? ""} planDate={planDate} initialText={text ?? ""} />
       </Page>
     );
   }

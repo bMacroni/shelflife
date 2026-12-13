@@ -19,6 +19,9 @@ export default async function RecipesPage({ searchParams }: { searchParams: Prom
           No link, or the site won&apos;t share? Paste the recipe text
         </Link>
       </p>
+      <p className="-mt-2 mb-4 text-sm text-stone-500">
+        Faster: on a recipe page in your browser, tap <strong>Share</strong> and pick <strong>Shelf Life</strong>.
+      </p>
       <form className="mb-4 flex gap-2">
         <input name="q" defaultValue={q} placeholder="Search" className="input" />
         <label className="btn-secondary gap-2 whitespace-nowrap">

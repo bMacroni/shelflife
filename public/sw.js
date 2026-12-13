@@ -33,7 +33,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (url.pathname.startsWith("/_next/static/") || url.pathname === "/icon.svg" || url.pathname === "/manifest.webmanifest") {
+  if (url.pathname.startsWith("/_next/static/") || /^\/icon[^/]*\.(svg|png)$/.test(url.pathname) || url.pathname === "/manifest.webmanifest") {
     event.respondWith(cacheFirst(request));
     return;
   }
