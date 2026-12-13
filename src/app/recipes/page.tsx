@@ -1,0 +1,49 @@
+import Link from "next/link";
+import { Page } from "@/components/TabBar";
+import { requireHousehold } from "@/lib/household";
+import { listRecipes } from "@/lib/recipes";
+
+export default async function RecipesPage({ searchParams }: { searchParams: Promise<{ q?: string; fav?: string }> }) {
+  const { q, fav } = await searchParams;
+  const { household } = await requireHousehold();
+  const recipes = await listRecipes(household.id, { search: q, favoritesOnly: Boolean(fav) });
+
+  return (
+    <Page title="Recipes">
+      <form action="/recipes/import" className="mb-4 flex gap-2">
+        <input name="url" type="url" required placeholder="Paste a recipe link" className="input" />
+        <button className="btn-primary">Import</button>
+      </form>
+      <form className="mb-4 flex gap-2">
+        <input name="q" defaultValue={q} placeholder="Search" className="input" />
+        <label className="btn-secondary gap-2 whitespace-nowrap">
+          <input type="checkbox" name="fav" value="1" defaultChecked={Boolean(fav)} /> ★ only
+        </label>
+        <button className="btn-secondary">Go</button>
+      </form>
+      {recipes.length === 0 ? (
+        <p className="text-stone-500">Paste a recipe link to start.</p>
+      ) : (
+        <ul className="grid grid-cols-2 gap-3">
+          {recipes.map((r) => (
+            <li key={r.id}>
+              <Link href={`/recipes/${r.id}`} className="card block overflow-hidden">
+                {r.image_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={r.image_url} alt="" className="aspect-[4/3] w-full object-cover" />
+                ) : (
+                  <div className="flex aspect-[4/3] items-center justify-center bg-brand-light text-3xl">🍲</div>
+                )}
+                <p className="p-3 text-sm font-medium">
+                  {r.favorite && "★ "}
+                  {r.title}
+                  {r.needs_review && <span className="ml-1 text-amber-700">· needs ingredients</span>}
+                </p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Page>
+  );
+}

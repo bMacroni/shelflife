@@ -1,0 +1,149 @@
+-- Shelf Life database schema (Postgres, made for Neon).
+-- Run once against an empty database:  npm run db:setup
+-- Every table is scoped to a household; the app adds "where household_id = …" to every query.
+
+create table if not exists app_user (
+  id uuid primary key default gen_random_uuid(),
+  email text not null unique,
+  password_hash text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists session (
+  token_hash text primary key, -- sha256 of the cookie value; the raw token is never stored
+  user_id uuid not null references app_user on delete cascade,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists session_user_idx on session (user_id);
+
+create table if not exists household (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,
+  week_start_day smallint not null default 0, -- 0 = Sunday
+  time_zone text not null default 'America/Chicago',
+  invite_code text not null unique default replace(gen_random_uuid()::text, '-', ''),
+  created_at timestamptz not null default now()
+);
+
+create table if not exists member (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references household on delete cascade,
+  user_id uuid not null unique references app_user on delete cascade, -- one household per person in v1
+  display_name text not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists store (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references household on delete cascade,
+  name text not null,
+  sort smallint not null default 0,
+  is_either boolean not null default false, -- the "fine at both stores" bucket
+  unique (household_id, name)
+);
+
+create table if not exists section (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references household on delete cascade,
+  name text not null,
+  unique (household_id, name)
+);
+
+create table if not exists store_section_order (
+  store_id uuid not null references store on delete cascade,
+  section_id uuid not null references section on delete cascade,
+  position smallint not null,
+  primary key (store_id, section_id)
+);
+
+-- Household item memory: one row per distinct grocery item.
+create table if not exists item (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references household on delete cascade,
+  name text not null,
+  normalized_name text not null,
+  store_id uuid references store on delete set null,
+  section_id uuid references section on delete set null, -- null = Unsorted
+  source text not null default 'memory' check (source in ('memory', 'catalog', 'ai', 'unsorted')),
+  confirmed boolean not null default true, -- false shows the "guessed" dot
+  created_at timestamptz not null default now(),
+  unique (household_id, normalized_name)
+);
+
+create table if not exists recipe (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references household on delete cascade,
+  title text not null,
+  source_url text,
+  image_url text,
+  servings smallint,
+  prep_min smallint,
+  cook_min smallint,
+  steps jsonb not null default '[]'::jsonb, -- [{ "section": string|null, "text": string }]
+  import_method text not null default 'manual' check (import_method in ('jsonld', 'microdata', 'ai', 'manual', 'link_only')),
+  needs_review boolean not null default false,
+  favorite boolean not null default false,
+  created_at timestamptz not null default now(),
+  unique (household_id, source_url)
+);
+
+create table if not exists recipe_ingredient (
+  id uuid primary key default gen_random_uuid(),
+  recipe_id uuid not null references recipe on delete cascade,
+  position smallint not null,
+  original_text text not null,
+  quantity double precision,
+  unit text,
+  item_id uuid references item on delete set null,
+  note text
+);
+create index if not exists recipe_ingredient_recipe_idx on recipe_ingredient (recipe_id);
+
+create table if not exists planned_meal (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references household on delete cascade,
+  date date not null,
+  recipe_id uuid references recipe on delete set null,
+  free_text text,
+  servings smallint,
+  updated_at timestamptz not null default now(),
+  unique (household_id, date), -- one dinner per day in v1
+  check (recipe_id is not null or free_text is not null)
+);
+
+create table if not exists staple (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references household on delete cascade,
+  item_id uuid not null references item on delete cascade,
+  quantity double precision,
+  unit text,
+  active boolean not null default true,
+  paused_until date,
+  every_n_weeks smallint not null default 1,
+  start_week date not null default current_date, -- anchors "every other week"
+  unique (household_id, item_id)
+);
+
+create table if not exists grocery_list (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references household on delete cascade,
+  week_start date not null, -- a Sunday
+  unique (household_id, week_start)
+);
+
+create table if not exists list_item (
+  id uuid primary key default gen_random_uuid(),
+  list_id uuid not null references grocery_list on delete cascade,
+  item_id uuid not null references item on delete cascade,
+  store_id uuid references store on delete set null, -- copied from item at build time
+  section_id uuid references section on delete set null,
+  quantity_text text not null default '',
+  origin text not null check (origin in ('recipe', 'staple', 'one_off')),
+  checked boolean not null default false,
+  checked_by uuid references app_user on delete set null,
+  have_it boolean not null default false, -- also used for "skip this staple this week"
+  sources jsonb not null default '[]'::jsonb, -- planned_meal ids
+  updated_at timestamptz not null default now(),
+  unique (list_id, item_id)
+);
