@@ -43,6 +43,8 @@ export type RecipeIngredient = {
   unit: string | null;
   item_id: string | null;
   note: string | null;
+  /** Turned off on the recipe: never goes on the shopping list. */
+  skip: boolean;
 };
 
 export type PlannedMeal = {

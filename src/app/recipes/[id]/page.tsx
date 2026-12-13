@@ -79,7 +79,8 @@ export default async function RecipeDetail({
         </>
       ) : (
         <ScaledIngredients
-          lines={ingredients.map((i) => ({ id: i.id, text: i.original_text }))}
+          recipeId={recipe.id}
+          lines={ingredients.map((i) => ({ id: i.id, text: i.original_text, skip: i.skip }))}
           makes={recipe.servings}
           initialServings={Number.isFinite(planned) && planned >= 1 && planned <= 100 ? planned : undefined}
         />
