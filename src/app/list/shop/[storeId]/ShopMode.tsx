@@ -4,7 +4,7 @@ import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LineSheet, useLongPress } from "@/components/LineSheet";
-import { LiveRefresh } from "@/components/LiveRefresh";
+import { useLiveList } from "@/components/useLiveList";
 import { sectionsInOrder, type LayoutData } from "@/lib/grouping";
 import type { ListLine } from "@/lib/list";
 import { applyPending, enqueue, linesKey, parseQueue, queueKey, settle, type Queue } from "@/lib/offline-queue";
@@ -19,12 +19,14 @@ const SECTION_TONES = ["bg-pink", "bg-amber", "bg-lilac", "bg-coral", "bg-day-sa
 export function ShopMode({
   storeId,
   listId,
+  version,
   week,
   layout,
   initialLines,
 }: {
   storeId: string;
   listId: string;
+  version: string;
   week: string;
   layout: LayoutData;
   initialLines: ListLine[];
@@ -37,6 +39,14 @@ export function ShopMode({
   const sending = useRef(false);
   // Counts saves from this phone, so a reload that started before a save can't put back the old state.
   const saves = useRef(0);
+  // The other shopper's check-offs arrive here as soon as they're saved.
+  const liveSaved = useLiveList(listId, version, (fresh) => {
+    setServerLines(fresh);
+    setOffline(false);
+    try {
+      localStorage.setItem(linesKey(listId), JSON.stringify(fresh));
+    } catch {}
+  });
   const lines = applyPending(serverLines, queue);
   const [editing, setEditing] = useState<ListLine | null>(null);
   const store = layout.stores.find((s) => s.id === storeId)!;
@@ -75,6 +85,7 @@ export function ShopMode({
       });
       if (!res.ok) throw new Error(String(res.status));
       saves.current++;
+      liveSaved(); // a wait that started before this save would bring back the old lines
       setServerLines((ls) => applyPending(ls, waiting)); // the server has them now
       saveQueue((q) => settle(q, waiting));
       setOffline(false);
@@ -86,7 +97,7 @@ export function ShopMode({
     }
     // Anything tapped while that was sending goes next.
     if (sent && queueRef.current.length > 0) flushAgain.current();
-  }, [saveQueue]);
+  }, [saveQueue, liveSaved]);
   const flushAgain = useRef(() => {});
   flushAgain.current = () => void flush();
 
@@ -152,6 +163,7 @@ export function ShopMode({
     try {
       await moveToStore(line.id, otherStore.id);
       saves.current++;
+      liveSaved();
     } catch {
       setServerLines((ls) => ls.map((l) => (l.id === line.id ? { ...l, store_id: line.store_id } : l)));
       setNotice(`Moving ${line.item.name} needs a signal. Try again in a moment.`);
@@ -175,8 +187,6 @@ export function ShopMode({
 
   return (
     <main className="mx-auto max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-10">
-      {/* The other shopper's check-offs show up within a couple of seconds. */}
-      <LiveRefresh scope="list" id={listId} every={2000} onChange={reload} />
       <header className={`mb-5 rounded-[2rem] p-5 ${STORE_TONES[Math.max(0, layout.stores.findIndex((x) => x.id === store.id)) % STORE_TONES.length]}`}>
         <div className="mb-6 flex items-center justify-between gap-2">
           <Link

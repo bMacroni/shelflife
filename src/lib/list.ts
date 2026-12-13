@@ -202,6 +202,30 @@ export async function setLineChecked(householdId: string, lineId: string, checke
   );
 }
 
+/**
+ * Saves a batch of check-offs in one query, checking the session and household on the way.
+ * Returns false when the session is gone. Lines on other households' lists are skipped.
+ */
+export async function saveChecksForSession(sessionHash: string, changes: { lineId: string; checked: boolean }[]): Promise<boolean> {
+  const rows = await query<{ ok: boolean }>(
+    `with who as (
+       select m.user_id, m.household_id from session s join member m on m.user_id = s.user_id
+       where s.token_hash = $1 and s.expires_at > now()
+     ), changed as (
+       update list_item li
+          set checked = c.checked,
+              checked_by = case when c.checked then who.user_id else null end,
+              updated_at = now()
+         from who, unnest($2::uuid[], $3::boolean[]) as c(id, checked), grocery_list g
+        where li.id = c.id and g.id = li.list_id and g.household_id = who.household_id
+       returning li.id
+     )
+     select exists (select 1 from who) as ok, (select count(*) from changed) as n`,
+    [sessionHash, changes.map((c) => c.lineId), changes.map((c) => c.checked)],
+  );
+  return rows[0]?.ok ?? false;
+}
+
 export async function setLineHaveIt(householdId: string, lineId: string, haveIt: boolean) {
   await query(`update list_item set have_it = $3, updated_at = now() where ${OWNED_LINE}`, [householdId, lineId, haveIt]);
 }
