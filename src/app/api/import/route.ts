@@ -68,13 +68,13 @@ export async function POST(request: Request) {
   } catch (error) {
     const reason = error instanceof FetchPageError ? error.message : "Couldn't open that page.";
     log(null, `fetch_failed: ${reason}`);
-    return NextResponse.json(linkOnly(null, null, `${reason} You can still save the link and paste the ingredients.`));
+    return NextResponse.json(linkOnly(null, null, `${reason} You can paste the recipe's text instead, or save just the link.`));
   }
 
   const problem = pageProblem(status, html, hostname);
   if (problem) {
     log(status, "blocked_or_error");
-    return NextResponse.json(linkOnly(null, null, `${problem} You can still save the link and paste the ingredients.`));
+    return NextResponse.json(linkOnly(null, null, `${problem} You can paste the recipe's text instead, or save just the link.`));
   }
 
   const toPreview = (r: ExtractedRecipe, method: ImportPreview["import_method"], review: boolean): ImportPreview => ({
@@ -115,7 +115,7 @@ export async function POST(request: Request) {
     linkOnly(
       extractTitle(html),
       extractImage(html),
-      "This page didn't share its recipe (it may need a sign-in). You can still save the link and paste the ingredients.",
+      "This page didn't share its recipe (it may need a sign-in). You can paste the recipe's text instead, or save just the link.",
     ),
   );
 }

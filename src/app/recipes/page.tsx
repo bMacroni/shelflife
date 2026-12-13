@@ -14,6 +14,11 @@ export default async function RecipesPage({ searchParams }: { searchParams: Prom
         <input name="url" type="url" required placeholder="Paste a recipe link" className="input" />
         <button className="btn-primary">Import</button>
       </form>
+      <p className="-mt-2 mb-4 text-sm">
+        <Link href="/recipes/import?mode=paste" className="text-brand underline">
+          No link, or the site won&apos;t share? Paste the recipe text
+        </Link>
+      </p>
       <form className="mb-4 flex gap-2">
         <input name="q" defaultValue={q} placeholder="Search" className="input" />
         <label className="btn-secondary gap-2 whitespace-nowrap">

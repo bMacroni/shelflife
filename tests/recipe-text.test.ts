@@ -1,0 +1,126 @@
+import { describe, expect, it } from "vitest";
+import { parseRecipeText, stepsFromLines } from "@/lib/recipe-text";
+import { parseIngredientLine } from "@/lib/ingredient-parser";
+
+// What you get when you copy a Budget Bytes recipe card on a phone and paste it.
+const budgetBytes = `Garlic Noodles with Beef and Broccoli
+These garlic noodles are loaded with savory flavor, tender beef, and crisp broccoli.
+$8.53 recipe / $2.13 serving
+Print Recipe
+Pin Recipe
+4.84 from 25 votes
+Prep Time 15 minutes
+Cook Time 15 minutes
+Total Time 30 minutes
+Servings 4
+Author Beth Moncel
+Ingredients
+US Customary Metric
+1x 2x 3x
+Sauce
+▢ 4 Tbsp oyster sauce ($0.40)
+▢ 2 Tbsp soy sauce ($0.12)
+▢ 1 Tbsp brown sugar ($0.04)
+▢ 2 pinches crushed red pepper flakes ($0.05)
+Stir Fry
+▢ 8 oz. spaghetti ($0.50)
+▢ 3 Tbsp butter, divided ($0.30)
+▢ 1 lb. flank steak ($6.49)
+▢ 6 cloves garlic, minced ($0.48)
+▢ 1 lb. broccoli florets ($1.75)
+▢ 4 green onions ($0.20)
+Instructions
+Bring a large pot of water to a boil for the pasta.
+Make the sauce by stirring together the oyster sauce, soy sauce, brown sugar, and red pepper flakes.
+Slice the flank steak thinly against the grain.
+Cook the pasta until al dente, then drain.
+Melt 1 Tbsp butter in a large skillet and sear the beef until browned. Remove the beef.
+Add the remaining butter and the garlic, then the broccoli, and cook until bright green.
+Add the pasta, beef, and sauce back to the skillet and toss to coat. Top with sliced green onions.
+Notes
+See how we calculate recipe costs here.
+Nutrition
+Serving: 1Serving Calories: 520kcal`;
+
+describe("parseRecipeText", () => {
+  const recipe = parseRecipeText(budgetBytes);
+
+  it("finds the title and servings", () => {
+    expect(recipe.title).toBe("Garlic Noodles with Beef and Broccoli");
+    expect(recipe.servings).toBe(4);
+  });
+
+  it("reads every ingredient, without the checkboxes, group labels or unit buttons", () => {
+    expect(recipe.ingredients).toEqual([
+      "4 Tbsp oyster sauce ($0.40)",
+      "2 Tbsp soy sauce ($0.12)",
+      "1 Tbsp brown sugar ($0.04)",
+      "2 pinches crushed red pepper flakes ($0.05)",
+      "8 oz. spaghetti ($0.50)",
+      "3 Tbsp butter, divided ($0.30)",
+      "1 lb. flank steak ($6.49)",
+      "6 cloves garlic, minced ($0.48)",
+      "1 lb. broccoli florets ($1.75)",
+      "4 green onions ($0.20)",
+    ]);
+  });
+
+  it("reads the steps and stops at Notes", () => {
+    expect(recipe.steps).toHaveLength(7);
+    expect(recipe.steps[0].text).toBe("Bring a large pot of water to a boil for the pasta.");
+    expect(recipe.steps[6].text).toMatch(/^Add the pasta, beef, and sauce/);
+    expect(recipe.steps.some((s) => /calculate recipe costs|Calories/.test(s.text))).toBe(false);
+  });
+
+  it("gives lines the ingredient parser understands", () => {
+    const oyster = parseIngredientLine(recipe.ingredients[0]);
+    expect(oyster.quantity).toBe(4);
+    expect(oyster.unit).toBe("tbsp");
+    expect(oyster.name).toBe("oyster sauce");
+  });
+
+  it("handles numbered steps and a colon heading style", () => {
+    const r = parseRecipeText(`Easy Pancakes
+Serves: 6
+Ingredients:
+- 1 1/2 cups flour
+- 2 eggs
+- 1 cup milk
+Directions:
+1. Whisk everything together.
+2) Cook on a hot griddle.
+Step 3: Serve warm.`);
+    expect(r.title).toBe("Easy Pancakes");
+    expect(r.servings).toBe(6);
+    expect(r.ingredients).toEqual(["1 1/2 cups flour", "2 eggs", "1 cup milk"]);
+    expect(r.steps.map((s) => s.text)).toEqual(["Whisk everything together.", "Cook on a hot griddle.", "Serve warm."]);
+  });
+
+  it("makes a best guess when there are no headings", () => {
+    const r = parseRecipeText(`Quick Salsa
+4 tomatoes, chopped
+1/2 onion, diced
+juice of 1 lime
+Stir everything together in a bowl and season with salt to taste before serving.`);
+    expect(r.title).toBe("Quick Salsa");
+    expect(r.ingredients).toEqual(["4 tomatoes, chopped", "1/2 onion, diced", "juice of 1 lime"]);
+    expect(r.steps).toHaveLength(1);
+  });
+
+  it("returns empty lists for empty text", () => {
+    expect(parseRecipeText("  \n ")).toEqual({ title: "", servings: null, ingredients: [], steps: [] });
+  });
+});
+
+describe("stepsFromLines", () => {
+  it("keeps a group label as the section for the steps under it", () => {
+    expect(stepsFromLines(["For the sauce:", "Stir it.", "Assemble:", "Toss it."])).toEqual([
+      { section: "For the sauce", text: "Stir it." },
+      { section: "Assemble", text: "Toss it." },
+    ]);
+  });
+
+  it("does not strip an amount that starts a step", () => {
+    expect(stepsFromLines(["2 cups of the water go into the pot."])[0].text).toBe("2 cups of the water go into the pot.");
+  });
+});

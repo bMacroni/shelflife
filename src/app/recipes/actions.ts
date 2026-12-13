@@ -7,6 +7,7 @@ import { setMeal } from "@/lib/plan";
 import { deleteRecipe as deleteRecipeRow, saveRecipe as saveRecipeRow, setFavorite } from "@/lib/recipes";
 import type { Recipe, RecipeStepRow } from "@/lib/types";
 import { isValidDate, weekStart } from "@/lib/week";
+import { stepsFromLines } from "@/lib/recipe-text";
 
 const METHODS: Recipe["import_method"][] = ["jsonld", "microdata", "ai", "manual", "link_only"];
 
@@ -25,6 +26,9 @@ export async function saveRecipe(formData: FormData) {
   } catch {
     steps = [];
   }
+  // Pasted recipes send their steps as plain lines the user could edit.
+  const stepsText = formData.get("steps_text");
+  if (typeof stepsText === "string") steps = stepsFromLines(stepsText.split("\n"));
   const lines = String(formData.get("ingredients") ?? "")
     .split("\n")
     .map((l) => l.trim())

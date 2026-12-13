@@ -30,4 +30,4 @@ Checks: `npm run lint` (type check), `npm test`, `npm run build`.
 - Neon Postgres through `@neondatabase/serverless`. All queries live in `src/lib/` and every one is limited to the signed-in household.
 - Sign-in is email and password, stored hashed (scrypt), with a session cookie that lasts 90 days.
 - The list and shop screens check for changes every few seconds, so both phones stay in step while you shop.
-- Recipe import reads the recipe data most sites publish. If a page has none, it asks Claude to read it (when a key is set), and otherwise saves the link with a title.
+- Recipe import reads the recipe data most sites publish. If a page has none, it asks Claude to read it (when a key is set), and otherwise saves the link with a title. Some sites (Budget Bytes, for one) block servers from reading them; for those, copy the recipe on your phone and use **Paste the recipe text**, which sorts it into title, servings, ingredients and steps with plain rules.
