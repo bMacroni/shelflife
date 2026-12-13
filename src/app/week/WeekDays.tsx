@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
 import { useDrag } from "@/components/useDrag";
@@ -78,7 +79,7 @@ export function WeekDays({ days: initial }: { days: DayRow[] }) {
                     className="flex min-h-16 w-12 shrink-0 cursor-grab items-center justify-center text-xl text-stone-400"
                     aria-label={`Drag ${d.meal.title} to another day`}
                   >
-                    ⠿
+                    <Icon name="grip" />
                   </button>
                 )}
               </div>
@@ -86,7 +87,7 @@ export function WeekDays({ days: initial }: { days: DayRow[] }) {
           );
         })}
       </ul>
-      <p className="mt-2 text-center text-xs text-stone-400">Drag ⠿ to move a meal. Dropping on a planned day swaps them.</p>
+      <p className="mt-2 text-center text-xs text-stone-400">Drag the handle to move a meal. Dropping on a planned day swaps them.</p>
     </>
   );
 }

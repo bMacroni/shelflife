@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { notFound } from "next/navigation";
 import { Page } from "@/components/TabBar";
 import { requireHousehold } from "@/lib/household";
@@ -19,7 +20,7 @@ export default async function RecipeDetail({ params }: { params: Promise<{ id: s
   let lastSection: string | null = null;
 
   return (
-    <Page title={recipe.title}>
+    <Page title={recipe.title} tone="coral">
       {recipe.image_url && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={recipe.image_url} alt="" className="mb-4 aspect-[4/3] w-full rounded-2xl object-cover" />
@@ -33,7 +34,10 @@ export default async function RecipeDetail({ params }: { params: Promise<{ id: s
         <form action={toggleFavorite}>
           <input type="hidden" name="id" value={recipe.id} />
           <input type="hidden" name="favorite" value={String(recipe.favorite)} />
-          <button className="btn-secondary">{recipe.favorite ? "★ Favorite" : "☆ Favorite"}</button>
+          <button className="btn-secondary">
+            <Icon name="star" size={18} filled={recipe.favorite} className={recipe.favorite ? "text-brand" : ""} />
+            Favorite
+          </button>
         </form>
         <Link href={`/recipes/${recipe.id}/edit`} className="btn-secondary">
           Edit

@@ -3,7 +3,7 @@
 // Built files (/_next/static) never change once deployed, so they come from the saved copy first.
 // Check-offs made with no signal wait in the page itself (see ShopMode) and are sent when the signal returns.
 
-const VERSION = "v2"; // a new version clears the older saved copies when it takes over
+const VERSION = "v3"; // a new version clears the older saved copies when it takes over
 const PAGES = `shelflife-pages-${VERSION}`;
 const STATIC = `shelflife-static-${VERSION}`;
 const OFFLINE_PAGES = /^\/list(\/|$)/; // the List tab and Shop mode

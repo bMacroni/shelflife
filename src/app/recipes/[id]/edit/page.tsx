@@ -16,7 +16,7 @@ export default async function EditRecipePage({ params }: { params: Promise<{ id:
   if (!recipe) notFound();
 
   return (
-    <Page title="Edit recipe">
+    <Page title="Edit recipe" tone="coral">
       <RecipeForm
         recipeId={recipe.id}
         planDate=""

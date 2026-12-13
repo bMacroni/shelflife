@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { notFound } from "next/navigation";
 import { Page } from "@/components/TabBar";
 import { query, queryOne } from "@/lib/db";
@@ -147,7 +148,7 @@ export default async function DayPage({
                   <input type="hidden" name="date" value={date} />
                   <input type="hidden" name="recipe_id" value={r.id} />
                   <button className="flex min-h-12 w-full items-center gap-2 px-4 py-3 text-left">
-                    {r.favorite && <span aria-label="Favorite">★</span>}
+                    {r.favorite && <Icon name="star" size={16} filled label="Favorite" className="text-brand" />}
                     {r.title}
                   </button>
                 </form>

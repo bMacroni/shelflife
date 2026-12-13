@@ -1,13 +1,14 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import { Icon } from "@/components/Icon";
 import { useDrag } from "@/components/useDrag";
 import { reorder } from "@/lib/drag";
 import { saveOrder } from "./actions";
 
 type StoreSections = { id: string; name: string; sections: { id: string; name: string }[] };
 
-/** One store's sections, first aisle to last. Drag ⠿ or use the arrows; each change saves right away. */
+/** One store's sections, first aisle to last. Drag the handle or use the arrows; each change saves right away. */
 export function StoreOrder({ stores: initial, initialStoreId }: { stores: StoreSections[]; initialStoreId?: string }) {
   const [stores, setStores] = useState(initial);
   const [storeId, setStoreId] = useState(initialStoreId ?? initial[0]?.id);
@@ -63,7 +64,7 @@ export function StoreOrder({ stores: initial, initialStoreId }: { stores: StoreS
                 className="flex min-h-14 w-12 shrink-0 cursor-grab items-center justify-center text-xl text-stone-400"
                 aria-label={`Drag ${section.name}`}
               >
-                ⠿
+                <Icon name="grip" />
               </button>
               <span className="w-6 text-sm text-stone-400">{i + 1}</span>
               <span className="flex-1 font-medium">{section.name}</span>
@@ -74,7 +75,7 @@ export function StoreOrder({ stores: initial, initialStoreId }: { stores: StoreS
                 onClick={() => move(i, i - 1)}
                 aria-label={`Move ${section.name} up`}
               >
-                ↑
+                <Icon name="arrowUp" className="mx-auto" />
               </button>
               <button
                 type="button"
@@ -83,7 +84,7 @@ export function StoreOrder({ stores: initial, initialStoreId }: { stores: StoreS
                 onClick={() => move(i, i + 1)}
                 aria-label={`Move ${section.name} down`}
               >
-                ↓
+                <Icon name="arrowDown" className="mx-auto" />
               </button>
             </li>
           );

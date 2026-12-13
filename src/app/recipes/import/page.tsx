@@ -8,13 +8,13 @@ export default async function ImportPage({ searchParams }: { searchParams: Promi
   const planDate = date ?? "";
   if (mode === "paste") {
     return (
-      <Page title="Paste a recipe">
+      <Page title="Paste a recipe" tone="coral">
         <PasteRecipe url={url ?? ""} planDate={planDate} initialText={text ?? ""} />
       </Page>
     );
   }
   return (
-    <Page title="Import recipe">
+    <Page title="Import recipe" tone="coral">
       {url ? (
         <ImportPreview url={url} planDate={planDate} />
       ) : (

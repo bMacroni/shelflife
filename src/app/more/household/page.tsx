@@ -15,7 +15,7 @@ export default async function HouseholdPage() {
   const inviteUrl = `${origin}/invite/${household.invite_code}`;
 
   return (
-    <Page title={household.name}>
+    <Page title={household.name} tone="lilac">
       <h2 className="mb-2 font-semibold">Members</h2>
       <ul className="card mb-6 divide-y divide-stone-100">
         {members.map((m) => (

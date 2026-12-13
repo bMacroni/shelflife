@@ -33,7 +33,7 @@ export default async function StaplesPage() {
   const sectionName = new Map(layout.sections.map((s) => [s.id, s.name]));
 
   return (
-    <Page title="Staples">
+    <Page title="Staples" tone="lilac">
       <form action={addStaple} className="card mb-6 space-y-3 p-4">
         <input name="text" required placeholder="1 gallon milk, eggs, bananas…" className="input" />
         <div className="grid grid-cols-2 gap-2">
