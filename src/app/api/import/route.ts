@@ -4,11 +4,11 @@ import { NextResponse } from "next/server";
 import { currentUser } from "@/lib/auth";
 import { queryOne } from "@/lib/db";
 import { findRecipeByUrl } from "@/lib/recipes";
-import { cleanUrl, fetchPage, FetchPageError } from "@/lib/fetch-page";
+import { cleanUrl, fetchPage, FetchPageError, pageProblem } from "@/lib/fetch-page";
 import {
   extractImage, extractJsonLd, extractMicrodata, extractTitle, pageText, type ExtractedRecipe,
 } from "@/lib/recipe-extract";
-import { extractRecipeWithAI } from "@/lib/ai";
+import { aiEnabled, extractRecipeWithAI } from "@/lib/ai";
 
 export type ImportPreview = {
   source_url: string;
@@ -57,12 +57,24 @@ export async function POST(request: Request) {
     message,
   });
 
+  // One line per import in Vercel's logs, so a failed import shows what the site sent back.
+  const log = (status: number | null, result: string) =>
+    console.log(JSON.stringify({ event: "recipe_import", host: hostname, status, result }));
+
   let html: string;
+  let status: number;
   try {
-    ({ html } = await fetchPage(sourceUrl));
+    ({ html, status } = await fetchPage(sourceUrl));
   } catch (error) {
     const reason = error instanceof FetchPageError ? error.message : "Couldn't open that page.";
+    log(null, `fetch_failed: ${reason}`);
     return NextResponse.json(linkOnly(null, null, `${reason} You can still save the link and paste the ingredients.`));
+  }
+
+  const problem = pageProblem(status, html, hostname);
+  if (problem) {
+    log(status, "blocked_or_error");
+    return NextResponse.json(linkOnly(null, null, `${problem} You can still save the link and paste the ingredients.`));
   }
 
   const toPreview = (r: ExtractedRecipe, method: ImportPreview["import_method"], review: boolean): ImportPreview => ({
@@ -80,13 +92,24 @@ export async function POST(request: Request) {
   });
 
   const jsonld = extractJsonLd(html);
-  if (jsonld) return NextResponse.json(toPreview(jsonld, "jsonld", false));
+  if (jsonld) {
+    log(status, "jsonld");
+    return NextResponse.json(toPreview(jsonld, "jsonld", false));
+  }
 
   const microdata = extractMicrodata(html);
-  if (microdata) return NextResponse.json(toPreview(microdata, "microdata", false));
+  if (microdata) {
+    log(status, "microdata");
+    return NextResponse.json(toPreview(microdata, "microdata", false));
+  }
 
   const ai = await extractRecipeWithAI(pageText(html));
-  if (ai) return NextResponse.json(toPreview(ai, "ai", true));
+  if (ai) {
+    log(status, "ai");
+    return NextResponse.json(toPreview(ai, "ai", true));
+  }
+
+  log(status, aiEnabled() ? "no_recipe_found" : "no_recipe_found_ai_off");
 
   return NextResponse.json(
     linkOnly(
