@@ -41,17 +41,27 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
   return (
     <Page title="Week">
       <LiveRefresh scope="plan" />
-      <div className="mb-3 flex items-center justify-between">
-        <Link href={`/week?start=${addDays(start, -7)}`} className="btn-secondary px-3" aria-label="Previous week">
-          <Icon name="chevronLeft" />
-        </Link>
-        <p className="font-medium">{formatWeekRange(start)}</p>
-        <Link href={`/week?start=${addDays(start, 7)}`} className="btn-secondary px-3" aria-label="Next week">
-          <Icon name="chevronRight" />
-        </Link>
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <p className="text-lg font-semibold">{formatWeekRange(start)}</p>
+        <div className="flex gap-2">
+          <Link
+            href={`/week?start=${addDays(start, -7)}`}
+            className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-stone-300"
+            aria-label="Previous week"
+          >
+            <Icon name="chevronLeft" />
+          </Link>
+          <Link
+            href={`/week?start=${addDays(start, 7)}`}
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-ink text-night"
+            aria-label="Next week"
+          >
+            <Icon name="chevronRight" />
+          </Link>
+        </div>
       </div>
       {copied !== undefined && (
-        <p className="mb-3 rounded-xl bg-brand-light p-3 text-sm">
+        <p className="mb-3 rounded-2xl bg-brand-light p-3 text-sm text-brand">
           {copied === "0"
             ? "Nothing new to copy. Days you'd already planned stay as they are."
             : `Copied ${copied} meal${copied === "1" ? "" : "s"} from last week into the empty days.`}
@@ -62,6 +72,7 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
         <form action={copyLastWeek} className="mt-4">
           <input type="hidden" name="start" value={start} />
           <button className="btn-secondary w-full">
+            <Icon name="copy" size={18} />
             Copy last week ({copyable} meal{copyable === 1 ? "" : "s"} into empty days)
           </button>
         </form>
