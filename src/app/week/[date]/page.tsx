@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { Page } from "@/components/TabBar";
 import { query, queryOne } from "@/lib/db";
 import { requireHousehold } from "@/lib/household";
-import { DAY_NAMES, dayOfWeek, formatShortDate, isValidDate, weekStart } from "@/lib/week";
-import { clearMeal, pickRecipe, setFreeText } from "../actions";
+import { DAY_NAMES, dayOfWeek, formatShortDate, isValidDate, weekDates, weekStart } from "@/lib/week";
+import { clearMeal, moveMealForm, pickRecipe, setFreeText } from "../actions";
 
 export default async function DayPage({
   params,
@@ -49,6 +49,23 @@ export default async function DayPage({
             <button className="text-sm text-red-700">Clear</button>
           </form>
         </div>
+      )}
+
+      {current && (
+        <section className="mb-6">
+          <h2 className="mb-2 font-semibold">Move to another day</h2>
+          <p className="mb-2 text-sm text-stone-500">If that day already has a meal, the two swap.</p>
+          <form action={moveMealForm} className="grid grid-cols-3 gap-2">
+            <input type="hidden" name="from" value={date} />
+            {weekDates(weekStart(date))
+              .filter((d) => d !== date)
+              .map((d) => (
+                <button key={d} name="to" value={d} className="btn-secondary text-sm">
+                  {DAY_NAMES[dayOfWeek(d)].slice(0, 3)} {formatShortDate(d).split(" ")[1]}
+                </button>
+              ))}
+          </form>
+        </section>
       )}
 
       <section className="mb-6">
