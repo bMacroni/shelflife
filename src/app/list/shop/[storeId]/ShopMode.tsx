@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LineSheet, useLongPress } from "@/components/LineSheet";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { sectionsInOrder, type LayoutData } from "@/lib/grouping";
 import type { ListLine } from "@/lib/list";
-import { fetchLines, moveToStore, setChecked } from "../../actions";
+import { applyPending, enqueue, linesKey, parseQueue, queueKey, settle, type Queue } from "@/lib/offline-queue";
+import { fetchLines, moveToStore } from "../../actions";
 
 /** Full-screen shopping for one store: its items by section in walking order, then the "Either" items. */
 export function ShopMode({
@@ -22,30 +23,120 @@ export function ShopMode({
   layout: LayoutData;
   initialLines: ListLine[];
 }) {
-  const [lines, setLines] = useState(initialLines);
+  // The server's lines, and check-offs still waiting on this phone for a signal.
+  const [serverLines, setServerLines] = useState(initialLines);
+  const [queue, setQueue] = useState<Queue>([]);
+  const [offline, setOffline] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const sending = useRef(false);
+  const lines = applyPending(serverLines, queue);
   const [editing, setEditing] = useState<ListLine | null>(null);
   const store = layout.stores.find((s) => s.id === storeId)!;
   const either = layout.stores.find((s) => s.is_either);
   const otherStore = layout.stores.find((s) => !s.is_either && s.id !== storeId);
 
+  const queueRef = useRef<Queue>([]);
+  const saveQueue = useCallback(
+    (update: (q: Queue) => Queue) => {
+      const next = update(queueRef.current);
+      queueRef.current = next;
+      setQueue(next);
+      try {
+        localStorage.setItem(queueKey(listId), JSON.stringify(next));
+      } catch {
+        // Storage full or blocked: the change still shows and sends while the screen is open.
+      }
+    },
+    [listId],
+  );
+
+  /** Send waiting check-offs. Keeps them if there's no signal. */
+  const flush = useCallback(async () => {
+    if (sending.current) return;
+    const waiting = queueRef.current;
+    if (waiting.length === 0) return;
+    sending.current = true;
+    let sent = false;
+    try {
+      const res = await fetch("/api/list/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ changes: waiting }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      setServerLines((ls) => applyPending(ls, waiting)); // the server has them now
+      saveQueue((q) => settle(q, waiting));
+      setOffline(false);
+      sent = true;
+    } catch {
+      setOffline(true);
+    } finally {
+      sending.current = false;
+    }
+    // Anything tapped while that was sending goes next.
+    if (sent && queueRef.current.length > 0) flushAgain.current();
+  }, [saveQueue]);
+  const flushAgain = useRef(() => {});
+  flushAgain.current = () => void flush();
+
   const reload = useCallback(async () => {
-    setLines(await fetchLines(listId));
+    try {
+      const fresh = await fetchLines(listId);
+      setServerLines(fresh);
+      setOffline(false);
+      try {
+        localStorage.setItem(linesKey(listId), JSON.stringify(fresh));
+      } catch {}
+    } catch {
+      setOffline(true);
+    }
   }, [listId]);
 
-  async function toggle(line: ListLine) {
-    const checked = !line.checked;
-    setLines((ls) => ls.map((l) => (l.id === line.id ? { ...l, checked } : l)));
-    try {
-      await setChecked(line.id, checked);
-    } catch {
-      setLines((ls) => ls.map((l) => (l.id === line.id ? { ...l, checked: !checked } : l)));
+  useEffect(() => {
+    // Pick up check-offs saved before the app closed, and the last lines seen if there's no signal now.
+    saveQueue(() => parseQueue(localStorage.getItem(queueKey(listId))));
+    if (!navigator.onLine) {
+      setOffline(true);
+      try {
+        const saved = JSON.parse(localStorage.getItem(linesKey(listId)) ?? "null") as ListLine[] | null;
+        if (Array.isArray(saved) && saved.length) setServerLines(saved);
+      } catch {}
+    } else {
+      try {
+        localStorage.setItem(linesKey(listId), JSON.stringify(initialLines));
+      } catch {}
     }
+    flush();
+    const back = () => {
+      setOffline(false);
+      flush().then(reload);
+    };
+    const gone = () => setOffline(true);
+    window.addEventListener("online", back);
+    window.addEventListener("offline", gone);
+    const timer = setInterval(flush, 5000);
+    return () => {
+      window.removeEventListener("online", back);
+      window.removeEventListener("offline", gone);
+      clearInterval(timer);
+    };
+  }, [listId, initialLines, flush, reload, saveQueue]);
+
+  function toggle(line: ListLine) {
+    saveQueue((q) => enqueue(q, { lineId: line.id, checked: !line.checked }));
+    flush(); // goes right away with a signal; otherwise it waits
   }
 
   async function moveToOther(line: ListLine) {
     if (!otherStore) return;
-    setLines((ls) => ls.map((l) => (l.id === line.id ? { ...l, store_id: otherStore.id } : l)));
-    await moveToStore(line.id, otherStore.id);
+    setNotice(null);
+    setServerLines((ls) => ls.map((l) => (l.id === line.id ? { ...l, store_id: otherStore.id } : l)));
+    try {
+      await moveToStore(line.id, otherStore.id);
+    } catch {
+      setServerLines((ls) => ls.map((l) => (l.id === line.id ? { ...l, store_id: line.store_id } : l)));
+      setNotice(`Moving ${line.item.name} needs a signal. Try again in a moment.`);
+    }
   }
 
   const visible = lines.filter((l) => !l.have_it);
@@ -83,6 +174,16 @@ export function ShopMode({
           </Link>
         </div>
       </header>
+
+      {offline && (
+        <p className="mb-4 rounded-xl bg-stone-100 p-3 text-sm text-stone-700" role="status">
+          No signal right now.{" "}
+          {queue.length > 0
+            ? `${queue.length} check-off${queue.length === 1 ? " is" : "s are"} saved on this phone and will sync when the signal's back.`
+            : "Keep checking items off; they'll sync when the signal's back."}
+        </p>
+      )}
+      {notice && <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{notice}</p>}
 
       {unsorted.length > 0 && (
         <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
