@@ -1,18 +1,23 @@
 // Load and rebuild a week's grocery list.
 
-import { query, queryOne } from "./db";
+import { batch, query, queryOne, transaction, type Statement } from "./db";
+import { layoutStatements, type Layout } from "./household";
 import { buildDesiredLines, planListChanges, type ExistingLine, type PlanStaple } from "./list-builder";
 import { addDays } from "./week";
 import type { GroceryList, Item, ListItem, PlannedMeal } from "./types";
 
+/** The week's list, started if it doesn't exist yet. One trip to the database. */
 export async function ensureList(householdId: string, week: string): Promise<GroceryList> {
-  await query(
-    `insert into grocery_list (household_id, week_start) values ($1, $2)
-     on conflict (household_id, week_start) do nothing`,
-    [householdId, week],
-  );
   const list = await queryOne<GroceryList>(
-    "select id, household_id, week_start::text as week_start from grocery_list where household_id = $1 and week_start = $2",
+    `with made as (
+       insert into grocery_list (household_id, week_start) values ($1, $2)
+       on conflict (household_id, week_start) do nothing
+       returning id, household_id, week_start::text as week_start
+     )
+     select * from made
+     union all
+     select id, household_id, week_start::text from grocery_list where household_id = $1 and week_start = $2
+     limit 1`,
     [householdId, week],
   );
   if (!list) throw new Error("Could not start this week's list.");
@@ -31,19 +36,29 @@ export type WeekMeal = PlannedMeal & {
   recipe: { id: string; title: string; servings: number | null; image_url: string | null } | null;
 };
 
-export async function loadWeekMeals(householdId: string, week: string): Promise<WeekMeal[]> {
-  const rows = await query<PlannedMeal & { r_id: string | null; r_title: string | null; r_servings: number | null; r_image: string | null }>(
-    `select m.id, m.household_id, m.date::text as date, m.recipe_id, m.free_text, m.servings,
-            r.id as r_id, r.title as r_title, r.servings as r_servings, r.image_url as r_image
-     from planned_meal m left join recipe r on r.id = m.recipe_id
-     where m.household_id = $1 and m.date between $2 and $3
-     order by m.date`,
-    [householdId, week, addDays(week, 6)],
-  );
+type WeekMealRow = PlannedMeal & { r_id: string | null; r_title: string | null; r_servings: number | null; r_image: string | null };
+
+function weekMealsStatement(householdId: string, week: string): Statement {
+  return {
+    text: `select m.id, m.household_id, m.date::text as date, m.recipe_id, m.free_text, m.servings,
+                  r.id as r_id, r.title as r_title, r.servings as r_servings, r.image_url as r_image
+           from planned_meal m left join recipe r on r.id = m.recipe_id
+           where m.household_id = $1 and m.date between $2 and $3
+           order by m.date`,
+    params: [householdId, week, addDays(week, 6)],
+  };
+}
+
+function toWeekMeals(rows: WeekMealRow[]): WeekMeal[] {
   return rows.map(({ r_id, r_title, r_servings, r_image, ...m }) => ({
     ...m,
     recipe: r_id ? { id: r_id, title: r_title ?? "", servings: r_servings, image_url: r_image } : null,
   }));
+}
+
+export async function loadWeekMeals(householdId: string, week: string): Promise<WeekMeal[]> {
+  const s = weekMealsStatement(householdId, week);
+  return toWeekMeals(await query<WeekMealRow>(s.text, s.params));
 }
 
 /**
@@ -52,50 +67,73 @@ export async function loadWeekMeals(householdId: string, week: string): Promise<
  * A carried line is a normal one-off line here: checking it or marking "have it" sticks, and
  * "on conflict do nothing" means a line already on this list is never brought back or doubled.
  */
+function carryForwardStatement(householdId: string, list: GroceryList): Statement {
+  return {
+    text: `insert into list_item (list_id, item_id, store_id, section_id, quantity_text, origin)
+           select $1, li.item_id, li.store_id, li.section_id, li.quantity_text, 'one_off'
+           from list_item li join grocery_list g on g.id = li.list_id
+           where g.household_id = $2 and g.week_start = $3::date - 7
+             and li.origin = 'one_off' and not li.checked and not li.have_it
+           on conflict (list_id, item_id) do nothing`,
+    params: [list.id, householdId, list.week_start],
+  };
+}
+
 export async function carryForwardOneOffs(householdId: string, list: GroceryList) {
-  await query(
-    `insert into list_item (list_id, item_id, store_id, section_id, quantity_text, origin)
-     select $1, li.item_id, li.store_id, li.section_id, li.quantity_text, 'one_off'
-     from list_item li join grocery_list g on g.id = li.list_id
-     where g.household_id = $2 and g.week_start = $3::date - 7
-       and li.origin = 'one_off' and not li.checked and not li.have_it
-     on conflict (list_id, item_id) do nothing`,
-    [list.id, householdId, list.week_start],
-  );
+  const s = carryForwardStatement(householdId, list);
+  await query(s.text, s.params);
+}
+
+function carriedStatement(householdId: string, list: GroceryList): Statement {
+  return {
+    text: `select li.item_id from list_item li join grocery_list g on g.id = li.list_id
+           where g.household_id = $1 and g.week_start = $2::date - 7
+             and li.origin = 'one_off' and not li.checked and not li.have_it`,
+    params: [householdId, list.week_start],
+  };
 }
 
 /** Item ids of last week's one-offs still open, to label carried lines "from last week". */
 export async function carriedItemIds(householdId: string, list: GroceryList): Promise<Set<string>> {
-  const rows = await query<{ item_id: string }>(
-    `select li.item_id from list_item li join grocery_list g on g.id = li.list_id
-     where g.household_id = $1 and g.week_start = $2::date - 7
-       and li.origin = 'one_off' and not li.checked and not li.have_it`,
-    [householdId, list.week_start],
-  );
+  const s = carriedStatement(householdId, list);
+  const rows = await query<{ item_id: string }>(s.text, s.params);
   return new Set(rows.map((r) => r.item_id));
 }
 
-/** Recompute recipe and staple lines for the week. Check-offs and "have it" marks survive. */
-export async function rebuildList(householdId: string, list: GroceryList, opts: { carryForward?: boolean } = {}) {
-  if (opts.carryForward) await carryForwardOneOffs(householdId, list);
-  const [meals, ingredients, staples, existing] = await Promise.all([
-    loadWeekMeals(householdId, list.week_start),
-    query<{ recipe_id: string; item_id: string | null; quantity: number | null; unit: string | null }>(
-      `select i.recipe_id, i.item_id, i.quantity, i.unit
-       from recipe_ingredient i join planned_meal m on m.recipe_id = i.recipe_id
-       where m.household_id = $1 and m.date between $2 and $3 and not i.skip`,
-      [householdId, list.week_start, addDays(list.week_start, 6)],
-    ),
-    query<PlanStaple>(
-      `select item_id, quantity, unit, active, paused_until::text as paused_until, every_n_weeks,
-              start_week::text as start_week
-       from staple where household_id = $1`,
-      [householdId],
-    ),
-    query<ExistingLine>("select id, item_id, origin, quantity_text, sources from list_item where list_id = $1", [list.id]),
-  ]);
+/**
+ * Recompute recipe and staple lines for the week. Check-offs and "have it" marks survive.
+ * Two trips to the database at most: one to read everything (after carrying last week's one-offs over,
+ * if asked), and one to save the changes when there are any. Returns the week's meals it read.
+ */
+export async function rebuildList(householdId: string, list: GroceryList, opts: { carryForward?: boolean } = {}): Promise<WeekMeal[]> {
+  const reads: Statement[] = [
+    weekMealsStatement(householdId, list.week_start),
+    {
+      text: `select i.recipe_id, i.item_id, i.quantity, i.unit
+             from recipe_ingredient i join planned_meal m on m.recipe_id = i.recipe_id
+             where m.household_id = $1 and m.date between $2 and $3 and not i.skip`,
+      params: [householdId, list.week_start, addDays(list.week_start, 6)],
+    },
+    {
+      text: `select item_id, quantity, unit, active, paused_until::text as paused_until, every_n_weeks,
+                    start_week::text as start_week
+             from staple where household_id = $1`,
+      params: [householdId],
+    },
+    { text: "select id, item_id, origin, quantity_text, sources from list_item where list_id = $1", params: [list.id] },
+  ];
+  type Ingredient = { recipe_id: string; item_id: string | null; quantity: number | null; unit: string | null };
+  // The carry-over runs first in the same trip, so the lines read below already include it.
+  const results = await transaction(opts.carryForward ? [carryForwardStatement(householdId, list), ...reads] : reads);
+  const [mealRows, ingredients, staples, existing] = results.slice(opts.carryForward ? 1 : 0) as [
+    WeekMealRow[],
+    Ingredient[],
+    PlanStaple[],
+    ExistingLine[],
+  ];
+  const meals = toWeekMeals(mealRows);
 
-  const byRecipe = new Map<string, typeof ingredients>();
+  const byRecipe = new Map<string, Ingredient[]>();
   for (const ing of ingredients) byRecipe.set(ing.recipe_id, [...(byRecipe.get(ing.recipe_id) ?? []), ing]);
 
   const desired = buildDesiredLines(
@@ -109,24 +147,33 @@ export async function rebuildList(householdId: string, list: GroceryList, opts: 
   );
   const changes = planListChanges(existing, desired);
 
+  const writes: Statement[] = [];
   if (changes.deletes.length) {
-    await query("delete from list_item where list_id = $1 and id = any($2::uuid[])", [list.id, changes.deletes]);
+    writes.push({ text: "delete from list_item where list_id = $1 and id = any($2::uuid[])", params: [list.id, changes.deletes] });
   }
-  for (const u of changes.updates) {
-    await query(
-      `update list_item set origin = $3, quantity_text = $4, sources = $5::jsonb, updated_at = now()
-       where id = $2 and list_id = $1`,
-      [list.id, u.id, u.origin, u.quantity_text, JSON.stringify(u.sources)],
-    );
+  if (changes.updates.length) {
+    writes.push({
+      text: `update list_item li
+             set origin = u.origin, quantity_text = u.quantity_text, sources = u.sources::jsonb, updated_at = now()
+             from unnest($2::uuid[], $3::text[], $4::text[], $5::text[]) as u(id, origin, quantity_text, sources)
+             where li.id = u.id and li.list_id = $1`,
+      params: [
+        list.id,
+        changes.updates.map((u) => u.id),
+        changes.updates.map((u) => u.origin),
+        changes.updates.map((u) => u.quantity_text),
+        changes.updates.map((u) => JSON.stringify(u.sources)),
+      ],
+    });
   }
   if (changes.inserts.length) {
-    await query(
-      `insert into list_item (list_id, item_id, store_id, section_id, quantity_text, origin, sources)
-       select $1, i.id, i.store_id, i.section_id, d.quantity_text, d.origin, d.sources::jsonb
-       from unnest($2::uuid[], $3::text[], $4::text[], $5::text[]) as d(item_id, quantity_text, origin, sources)
-       join item i on i.id = d.item_id and i.household_id = $6
-       on conflict (list_id, item_id) do nothing`,
-      [
+    writes.push({
+      text: `insert into list_item (list_id, item_id, store_id, section_id, quantity_text, origin, sources)
+             select $1, i.id, i.store_id, i.section_id, d.quantity_text, d.origin, d.sources::jsonb
+             from unnest($2::uuid[], $3::text[], $4::text[], $5::text[]) as d(item_id, quantity_text, origin, sources)
+             join item i on i.id = d.item_id and i.household_id = $6
+             on conflict (list_id, item_id) do nothing`,
+      params: [
         list.id,
         changes.inserts.map((d) => d.item_id),
         changes.inserts.map((d) => d.quantity_text),
@@ -134,8 +181,10 @@ export async function rebuildList(householdId: string, list: GroceryList, opts: 
         changes.inserts.map((d) => JSON.stringify(d.sources)),
         householdId,
       ],
-    );
+    });
   }
+  if (writes.length) await transaction(writes);
+  return meals;
 }
 
 export type ListLine = ListItem & {
@@ -143,26 +192,63 @@ export type ListLine = ListItem & {
   from_last_week?: boolean; // a one-off brought over from last week's list
 };
 
-export async function loadListLines(listId: string): Promise<ListLine[]> {
-  const rows = await query<ListItem & { item_name: string; item_confirmed: boolean; item_source: Item["source"] }>(
-    `select li.*, i.name as item_name, i.confirmed as item_confirmed, i.source as item_source
-     from list_item li join item i on i.id = li.item_id
-     where li.list_id = $1 order by i.name`,
-    [listId],
-  );
+type LineRow = ListItem & { item_name: string; item_confirmed: boolean; item_source: Item["source"] };
+
+function linesStatement(listId: string): Statement {
+  return {
+    text: `select li.*, i.name as item_name, i.confirmed as item_confirmed, i.source as item_source
+           from list_item li join item i on i.id = li.item_id
+           where li.list_id = $1 order by i.name`,
+    params: [listId],
+  };
+}
+
+function toLines(rows: LineRow[]): ListLine[] {
   return rows.map(({ item_name, item_confirmed, item_source, ...li }) => ({
     ...li,
     item: { id: li.item_id, name: item_name, confirmed: item_confirmed, source: item_source },
   }));
 }
 
+export async function loadListLines(listId: string): Promise<ListLine[]> {
+  const s = linesStatement(listId);
+  return toLines(await query<LineRow>(s.text, s.params));
+}
+
+function versionStatement(listId: string): Statement {
+  return {
+    text: "select count(*)::text || '-' || coalesce(max(updated_at)::text, '') as v from list_item where list_id = $1",
+    params: [listId],
+  };
+}
+
 /** A short fingerprint that changes whenever any line changes, so phones know when to refresh. */
 export async function listVersion(listId: string): Promise<string> {
-  const row = await queryOne<{ v: string }>(
-    "select count(*)::text || '-' || coalesce(max(updated_at)::text, '') as v from list_item where list_id = $1",
-    [listId],
-  );
+  const s = versionStatement(listId);
+  const row = await queryOne<{ v: string }>(s.text, s.params);
   return row?.v ?? "";
+}
+
+/**
+ * Everything the List tab shows, in one trip: the fingerprint, the lines, the store layout and which
+ * one-offs came from last week. The fingerprint comes first in the same snapshot, so the lines always
+ * match it and a change made by the other phone in between is picked up right away.
+ */
+export async function loadListScreen(householdId: string, list: GroceryList): Promise<{
+  version: string;
+  lines: ListLine[];
+  layout: Layout;
+  carried: Set<string>;
+}> {
+  const [version, lines, stores, sections, order, carried] = await batch<
+    [{ v: string }, LineRow, Layout["stores"][number], Layout["sections"][number], Layout["order"][number], { item_id: string }]
+  >([versionStatement(list.id), linesStatement(list.id), ...layoutStatements(householdId), carriedStatement(householdId, list)]);
+  return {
+    version: version[0]?.v ?? "",
+    lines: toLines(lines),
+    layout: { stores, sections, order },
+    carried: new Set(carried.map((r) => r.item_id)),
+  };
 }
 
 /**
@@ -188,6 +274,18 @@ export async function planVersion(householdId: string): Promise<string> {
     [householdId],
   );
   return row?.v ?? "";
+}
+
+/** The plan's fingerprint in one round trip, checking the session on the way. Null when signed out. */
+export async function planVersionForSession(sessionHash: string): Promise<string | null> {
+  const row = await queryOne<{ v: string }>(
+    `select (select count(*)::text || '-' || coalesce(max(p.updated_at)::text, '') from planned_meal p
+             where p.household_id = m.household_id) as v
+     from session s join member m on m.user_id = s.user_id
+     where s.token_hash = $1 and s.expires_at > now()`,
+    [sessionHash],
+  );
+  return row?.v ?? null;
 }
 
 // Changes to single lines. Each one checks that the line belongs to the household.

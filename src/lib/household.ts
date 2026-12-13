@@ -1,25 +1,48 @@
 // The signed-in person's household, and setting up or joining one.
 
 import { randomUUID } from "node:crypto";
+import { cache } from "react";
 import { redirect } from "next/navigation";
-import { currentUser } from "./auth";
-import { query, queryOne, transaction } from "./db";
+import { sessionTokenHash, type User } from "./auth";
+import { batch, query, queryOne, transaction, type Statement } from "./db";
 import { SECTIONS } from "./sections";
 import type { Household, Member, Section, Store, StoreSectionOrder } from "./types";
 
-/** The signed-in person and their household. Sends them to sign in if needed. */
-export async function requireHousehold() {
-  const user = await currentUser();
-  if (!user) redirect("/login");
-  const member = await queryOne<Member>("select * from member where user_id = $1", [user.id]);
-  if (!member) redirect("/login?error=no-household");
-  const household = await queryOne<Household>(
-    "select id, name, time_zone, invite_code from household where id = $1",
-    [member.household_id],
+type SessionRow = {
+  user_id: string;
+  email: string;
+  member_id: string | null;
+  display_name: string | null;
+  household_id: string | null;
+  name: string | null;
+  time_zone: string | null;
+  invite_code: string | null;
+};
+
+/**
+ * The signed-in person and their household, in one trip to the database. Sends them to sign in if needed.
+ * Asked once per page load, however many parts of the page call it.
+ */
+export const requireHousehold = cache(async (): Promise<{ user: User; member: Member; household: Household }> => {
+  const hash = await sessionTokenHash();
+  if (!hash) redirect("/login");
+  const row = await queryOne<SessionRow>(
+    `select u.id as user_id, u.email, m.id as member_id, m.display_name,
+            h.id as household_id, h.name, h.time_zone, h.invite_code
+     from session s
+     join app_user u on u.id = s.user_id
+     left join member m on m.user_id = u.id
+     left join household h on h.id = m.household_id
+     where s.token_hash = $1 and s.expires_at > now()`,
+    [hash],
   );
-  if (!household) redirect("/login?error=no-household");
+  if (!row) redirect("/login");
+  if (!row.member_id || !row.household_id) redirect("/login?error=no-household");
+  const user = { id: row.user_id, email: row.email };
+  const member = { id: row.member_id, household_id: row.household_id, user_id: row.user_id, display_name: row.display_name ?? "" };
+  const household = { id: row.household_id, name: row.name ?? "", time_zone: row.time_zone ?? "America/Chicago", invite_code: row.invite_code ?? "" };
   return { user, member, household };
-}
+});
 
 export async function householdCount(): Promise<number> {
   const row = await queryOne<{ n: number }>("select count(*)::int as n from household");
@@ -77,15 +100,20 @@ export async function joinHousehold(userId: string, inviteCode: string, displayN
 
 export type Layout = { stores: Store[]; sections: Section[]; order: StoreSectionOrder[] };
 
+/** The three queries behind a household's layout, for pages that gather their queries into one trip. */
+export function layoutStatements(householdId: string): [Statement, Statement, Statement] {
+  return [
+    { text: "select * from store where household_id = $1 order by sort", params: [householdId] },
+    { text: "select * from section where household_id = $1 order by name", params: [householdId] },
+    {
+      text: `select o.* from store_section_order o join store s on s.id = o.store_id where s.household_id = $1`,
+      params: [householdId],
+    },
+  ];
+}
+
 export async function loadLayout(householdId: string): Promise<Layout> {
-  const [stores, sections, order] = await Promise.all([
-    query<Store>("select * from store where household_id = $1 order by sort", [householdId]),
-    query<Section>("select * from section where household_id = $1 order by name", [householdId]),
-    query<StoreSectionOrder>(
-      `select o.* from store_section_order o join store s on s.id = o.store_id where s.household_id = $1`,
-      [householdId],
-    ),
-  ]);
+  const [stores, sections, order] = await batch<[Store, Section, StoreSectionOrder]>(layoutStatements(householdId));
   return { stores, sections, order };
 }
 

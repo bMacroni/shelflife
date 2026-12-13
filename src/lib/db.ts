@@ -28,3 +28,15 @@ export async function transaction(statements: { text: string; params?: unknown[]
   const db = sql();
   return db.transaction(statements.map((s) => db.query(s.text, s.params ?? [])));
 }
+
+export type Statement = { text: string; params?: unknown[] };
+
+/**
+ * Run several statements, in order, in one trip to the database, and return each one's rows.
+ * Every trip to Neon costs a network round trip, so pages gather their queries with this.
+ */
+export async function batch<T extends unknown[]>(statements: { [K in keyof T]: Statement }): Promise<{
+  [K in keyof T]: T[K][];
+}> {
+  return (await transaction(statements as Statement[])) as { [K in keyof T]: T[K][] };
+}
