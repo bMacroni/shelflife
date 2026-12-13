@@ -1,11 +1,30 @@
+import Link from "next/link";
 import { Page } from "@/components/TabBar";
 import { ImportPreview } from "./ImportPreview";
+import { PasteRecipe } from "./PasteRecipe";
 
-export default async function ImportPage({ searchParams }: { searchParams: Promise<{ url?: string; date?: string }> }) {
-  const { url, date } = await searchParams;
+export default async function ImportPage({ searchParams }: { searchParams: Promise<{ url?: string; date?: string; mode?: string }> }) {
+  const { url, date, mode } = await searchParams;
+  const planDate = date ?? "";
+  if (mode === "paste") {
+    return (
+      <Page title="Paste a recipe">
+        <PasteRecipe url={url ?? ""} planDate={planDate} />
+      </Page>
+    );
+  }
   return (
     <Page title="Import recipe">
-      {url ? <ImportPreview url={url} planDate={date ?? ""} /> : <p>Paste a recipe link on the Recipes tab to start.</p>}
+      {url ? (
+        <ImportPreview url={url} planDate={planDate} />
+      ) : (
+        <div className="space-y-3">
+          <p>Paste a recipe link on the Recipes tab to start.</p>
+          <Link href={`/recipes/import?mode=paste${planDate ? `&date=${planDate}` : ""}`} className="btn-secondary">
+            Or paste a recipe&apos;s text
+          </Link>
+        </div>
+      )}
     </Page>
   );
 }
