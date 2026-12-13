@@ -66,6 +66,12 @@ export async function currentUser(): Promise<User | null> {
   );
 }
 
+/** The hash of this phone's session cookie, for one-query checks like the list's change fingerprint. */
+export async function sessionTokenHash(): Promise<string | null> {
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  return token ? tokenHash(token) : null;
+}
+
 export async function endSession() {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
