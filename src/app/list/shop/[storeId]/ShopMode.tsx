@@ -35,6 +35,8 @@ export function ShopMode({
   const [offline, setOffline] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const sending = useRef(false);
+  // Counts saves from this phone, so a reload that started before a save can't put back the old state.
+  const saves = useRef(0);
   const lines = applyPending(serverLines, queue);
   const [editing, setEditing] = useState<ListLine | null>(null);
   const store = layout.stores.find((s) => s.id === storeId)!;
@@ -72,6 +74,7 @@ export function ShopMode({
         body: JSON.stringify({ changes: waiting }),
       });
       if (!res.ok) throw new Error(String(res.status));
+      saves.current++;
       setServerLines((ls) => applyPending(ls, waiting)); // the server has them now
       saveQueue((q) => settle(q, waiting));
       setOffline(false);
@@ -89,7 +92,14 @@ export function ShopMode({
 
   const reload = useCallback(async () => {
     try {
-      const fresh = await fetchLines(listId);
+      let before: number;
+      let fresh: ListLine[];
+      // If this phone saved a check-off while the lines were loading, they may be from before it: load again.
+      let tries = 0;
+      do {
+        before = saves.current;
+        fresh = await fetchLines(listId);
+      } while (before !== saves.current && ++tries < 3);
       setServerLines(fresh);
       setOffline(false);
       try {
@@ -141,6 +151,7 @@ export function ShopMode({
     setServerLines((ls) => ls.map((l) => (l.id === line.id ? { ...l, store_id: otherStore.id } : l)));
     try {
       await moveToStore(line.id, otherStore.id);
+      saves.current++;
     } catch {
       setServerLines((ls) => ls.map((l) => (l.id === line.id ? { ...l, store_id: line.store_id } : l)));
       setNotice(`Moving ${line.item.name} needs a signal. Try again in a moment.`);
@@ -164,8 +175,8 @@ export function ShopMode({
 
   return (
     <main className="mx-auto max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-10">
-      {/* The other shopper's check-offs show up within a few seconds. */}
-      <LiveRefresh scope="list" id={listId} every={3000} onChange={reload} />
+      {/* The other shopper's check-offs show up within a couple of seconds. */}
+      <LiveRefresh scope="list" id={listId} every={2000} onChange={reload} />
       <header className={`mb-5 rounded-[2rem] p-5 ${STORE_TONES[Math.max(0, layout.stores.findIndex((x) => x.id === store.id)) % STORE_TONES.length]}`}>
         <div className="mb-6 flex items-center justify-between gap-2">
           <Link

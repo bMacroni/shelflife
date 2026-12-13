@@ -165,6 +165,23 @@ export async function listVersion(listId: string): Promise<string> {
   return row?.v ?? "";
 }
 
+/**
+ * The list's fingerprint in one round trip, checking the session and household on the way.
+ * Phones ask for this every couple of seconds while the list is open, so it stays a single small query.
+ * Returns null when the session is gone or the list isn't this household's.
+ */
+export async function listVersionForSession(sessionHash: string, listId: string): Promise<string | null> {
+  const row = await queryOne<{ v: string }>(
+    `select (select count(*)::text || '-' || coalesce(max(li.updated_at)::text, '') from list_item li where li.list_id = g.id) as v
+     from session s
+     join member m on m.user_id = s.user_id
+     join grocery_list g on g.household_id = m.household_id
+     where s.token_hash = $1 and s.expires_at > now() and g.id = $2`,
+    [sessionHash, listId],
+  );
+  return row?.v ?? null;
+}
+
 export async function planVersion(householdId: string): Promise<string> {
   const row = await queryOne<{ v: string }>(
     "select count(*)::text || '-' || coalesce(max(updated_at)::text, '') as v from planned_meal where household_id = $1",

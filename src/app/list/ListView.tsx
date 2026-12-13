@@ -6,7 +6,7 @@ import { Icon } from "@/components/Icon";
 import { LineSheet, useLongPress } from "@/components/LineSheet";
 import { groupByStore, type LayoutData } from "@/lib/grouping";
 import type { ListLine } from "@/lib/list";
-import { removeFromList, setHaveIt } from "./actions";
+import { removeFromList, setChecked, setHaveIt } from "./actions";
 
 // Store banners and section chips cycle through the Night Market colors.
 const STORE_TONES = ["bg-brand text-night", "bg-coral text-night", "bg-day-tue text-white", "bg-lilac text-night"];
@@ -30,6 +30,8 @@ export function ListView({
   const [showHave, setShowHave] = useState(false);
   // "Have it" marks shown right away, before the server answers.
   const [marks, setMarks] = useState<Record<string, boolean>>({});
+  // Items taken out of the cart on this phone, shown right away.
+  const [unchecks, setUnchecks] = useState<Set<string>>(new Set());
   // Lines removed on this phone, hidden right away.
   const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [undo, setUndo] = useState<{ line: ListLine; haveIt: boolean } | null>(null);
@@ -44,14 +46,21 @@ export function ListView({
       return Object.keys(left).length === Object.keys(m).length ? m : left;
     });
   }, [lines]);
+  useEffect(() => {
+    setUnchecks((u) => {
+      const left = [...u].filter((id) => lines.find((l) => l.id === id)?.checked);
+      return left.length === u.size ? u : new Set(left);
+    });
+  }, [lines]);
   useEffect(() => () => clearTimeout(undoTimer.current), []);
 
   const shown = lines
     .filter((l) => !removed.has(l.id))
-    .map((l) => (l.id in marks ? { ...l, have_it: marks[l.id] } : l));
+    .map((l) => (l.id in marks ? { ...l, have_it: marks[l.id] } : l))
+    .map((l) => (unchecks.has(l.id) ? { ...l, checked: false } : l));
   const active = shown.filter((l) => !l.have_it || lit.has(l.id));
   const have = shown.filter((l) => l.have_it && !lit.has(l.id));
-  const left = active.filter((l) => !l.have_it).length;
+  const left = active.filter((l) => !l.have_it && !l.checked).length;
   const { unsorted, stores } = groupByStore(active, layout);
 
   function mark(line: ListLine, haveIt: boolean, offerUndo = true) {
@@ -70,6 +79,24 @@ export function ListView({
         await setHaveIt(line.id, haveIt);
       } catch {
         setMarks((m) => ({ ...m, [line.id]: !haveIt }));
+        setError(`${line.item.name} didn't save. Check your connection and try again.`);
+      }
+    });
+  }
+
+  /** Take an item back out of the cart (someone checked it off in Shop mode). */
+  function uncheck(line: ListLine) {
+    setError(null);
+    setUnchecks((u) => new Set(u).add(line.id));
+    start(async () => {
+      try {
+        await setChecked(line.id, false);
+      } catch {
+        setUnchecks((u) => {
+          const next = new Set(u);
+          next.delete(line.id);
+          return next;
+        });
         setError(`${line.item.name} didn't save. Check your connection and try again.`);
       }
     });
@@ -104,7 +131,12 @@ export function ListView({
   const tiles = (ls: ListLine[]) => (
     <ul className="grid grid-cols-3 gap-2">
       {ls.map((line) => (
-        <Tile key={line.id} line={line} onTap={() => mark(line, !line.have_it)} onHold={() => setMenu(line)} />
+        <Tile
+          key={line.id}
+          line={line}
+          onTap={() => (line.checked && !line.have_it ? uncheck(line) : mark(line, !line.have_it))}
+          onHold={() => setMenu(line)}
+        />
       ))}
     </ul>
   );
@@ -124,7 +156,7 @@ export function ListView({
         </section>
       )}
       {stores.map((store) => {
-        const count = store.sections.reduce((n, s) => n + s.lines.filter((l) => !l.have_it).length, 0);
+        const count = store.sections.reduce((n, s) => n + s.lines.filter((l) => !l.have_it && !l.checked).length, 0);
         return (
           <section key={store.storeId} className="mb-7">
             <div className={`mb-3 flex items-center gap-3 rounded-[1.75rem] px-5 py-4 ${storeTone(store.storeId)}`}>
@@ -164,7 +196,9 @@ export function ListView({
       )}
       {active.length > 0 && (
         <p className="mb-2 text-center text-xs text-stone-400">
-          {left === 0 ? "You have everything. Nice." : "Tap a tile if you already have it. Hold it to move or remove."}
+          {left === 0
+            ? "You have everything. Nice."
+            : "Tap a tile if you already have it. Hold it to move or remove. Tiles marked In cart were checked off while shopping."}
         </p>
       )}
       {have.length > 0 && (
@@ -219,21 +253,25 @@ export function ListView({
   );
 }
 
-/** One item as a tile. Tap: have it (or put it back). Hold: the item's options. */
+/** One item as a tile. Tap: have it (or put it back; out of the cart if it's in it). Hold: the item's options. */
 function Tile({ line, onTap, onHold }: { line: ListLine; onTap: () => void; onHold: () => void }) {
   const press = useLongPress(onHold);
   const have = line.have_it;
+  // Checked off in Shop mode, on either phone.
+  const inCart = line.checked && !have;
   const guessed = !line.item.confirmed && line.item.source === "ai";
   return (
     <li className="select-none">
       <button
         {...press}
         onClick={() => !press.wasLongPress() && onTap()}
-        aria-pressed={have}
+        aria-pressed={have || inCart}
         className={`relative flex aspect-square w-full flex-col justify-between rounded-[1.25rem] p-3 text-left transition-colors active:scale-95 ${
           have
             ? "bg-brand text-night"
-            : line.from_last_week
+            : inCart
+              ? "border-2 border-brand bg-night text-stone-400"
+              : line.from_last_week
               ? "border-2 border-dashed border-stone-400 bg-night"
               : "bg-surface"
         }`}
@@ -241,6 +279,8 @@ function Tile({ line, onTap, onHold }: { line: ListLine; onTap: () => void; onHo
         <span className="flex h-5 items-center justify-end gap-1">
           {have ? (
             <Icon name="check" size={20} label="Have it" />
+          ) : inCart ? (
+            <Icon name="cart" size={20} className="text-brand" label="In cart" />
           ) : (
             <>
               {guessed && <Icon name="alert" size={16} className="text-amber" label="Guessed placement" />}
@@ -249,13 +289,14 @@ function Tile({ line, onTap, onHold }: { line: ListLine; onTap: () => void; onHo
           )}
         </span>
         <span>
-          <span className={`line-clamp-3 text-[15px] font-bold leading-tight ${have ? "line-through decoration-2" : ""}`}>
+          <span className={`line-clamp-3 text-[15px] font-bold leading-tight ${have || inCart ? "line-through decoration-2" : ""}`}>
             {line.item.name}
           </span>
           {line.quantity_text && (
             <span className={`mt-0.5 block truncate text-xs ${have ? "text-night/70" : "text-stone-500"}`}>{line.quantity_text}</span>
           )}
-          {!have && line.from_last_week && <span className="mt-0.5 block text-[10px] font-semibold text-stone-500">LAST WEEK</span>}
+          {inCart && <span className="mt-0.5 block text-[10px] font-extrabold uppercase text-brand">In cart</span>}
+          {!have && !inCart && line.from_last_week && <span className="mt-0.5 block text-[10px] font-semibold text-stone-500">LAST WEEK</span>}
         </span>
       </button>
     </li>
