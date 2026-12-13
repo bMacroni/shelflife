@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Icon } from "@/components/Icon";
 import { Page } from "@/components/TabBar";
-import { loadLayout, requireHousehold } from "@/lib/household";
-import { carriedItemIds, ensureList, listVersion, loadListLines, loadWeekMeals, rebuildList } from "@/lib/list";
+import { requireHousehold } from "@/lib/household";
+import { ensureList, loadListScreen, rebuildList } from "@/lib/list";
 import { addDays, formatWeekRange, isValidDate, listWeekFor, todayIn, weekStart } from "@/lib/week";
 import { addOneOff } from "./actions";
 import { ListView } from "./ListView";
@@ -15,16 +15,8 @@ export default async function ListPage({ searchParams }: { searchParams: Promise
 
   const list = await ensureList(household.id, week);
   // The list always matches the current plan and staples; this week's list also picks up last week's open one-offs.
-  await rebuildList(household.id, list, { carryForward: week === currentWeek });
-  // The fingerprint is read before the lines, so if the other phone changes something in between,
-  // the screen picks it up right away.
-  const version = await listVersion(list.id);
-  const [allLines, layout, meals, carried] = await Promise.all([
-    loadListLines(list.id),
-    loadLayout(household.id),
-    loadWeekMeals(household.id, week),
-    carriedItemIds(household.id, list),
-  ]);
+  const meals = await rebuildList(household.id, list, { carryForward: week === currentWeek });
+  const { version, lines: allLines, layout, carried } = await loadListScreen(household.id, list);
   const lines = allLines.map((l) => ({ ...l, from_last_week: l.origin === "one_off" && carried.has(l.item_id) }));
   const mealTitles = Object.fromEntries(meals.map((m) => [m.id, m.recipe?.title ?? m.free_text ?? ""]));
 
