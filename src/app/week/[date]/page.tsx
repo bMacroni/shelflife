@@ -81,7 +81,9 @@ export default async function DayPage({
                         +
                       </button>
                       {meal.servings && meal.servings !== meal.makes && (
-                        <button name="reset" value="1" className="ml-2 text-sm text-brand underline">
+                        /* Not name="reset": that hides the form's own reset(), which React calls after the action,
+                           and the error left every button on the page dead. */
+                        <button name="servings" value="recipe" className="ml-2 text-sm text-brand underline">
                           Back to {meal.makes}
                         </button>
                       )}
