@@ -42,11 +42,12 @@ export function WeekDays({ days: initial }: { days: DayRow[] }) {
 
   return (
     <>
-      {error && <p className="mb-2 rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-      <ul className="space-y-2">
+      {error && <p className="mb-2 rounded-2xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+      <ul className="space-y-1.5">
         {days.map((d, i) => {
           const dragging = drag?.from === i;
           const target = drag && drag.over === i && drag.from !== i;
+          const tone = DAY_TONES[i % 7];
           return (
             <li
               key={d.date}
@@ -55,28 +56,44 @@ export function WeekDays({ days: initial }: { days: DayRow[] }) {
               style={dragging ? { transform: `translateY(${drag.offset}px)` } : undefined}
             >
               <div
-                className={`card flex min-h-16 items-center ${d.isToday ? "border-brand ring-2 ring-brand/30" : ""} ${
-                  dragging ? "shadow-lg" : ""
-                } ${target ? "border-brand bg-brand-light" : ""}`}
+                className={`flex items-stretch overflow-hidden rounded-[1.75rem] ${d.isToday ? "min-h-28" : "min-h-[4.5rem]"} ${
+                  d.meal ? tone : "border-2 border-dashed border-stone-300 text-ink"
+                } ${dragging ? "shadow-[0_12px_30px_rgba(0,0,0,0.7)]" : ""} ${target ? "ring-4 ring-ink" : ""}`}
               >
-                <Link href={`/week/${d.date}`} className="flex flex-1 items-center gap-3 p-3">
-                  <div className="w-14 shrink-0 text-center">
-                    <p className={`text-sm font-semibold ${d.isToday ? "text-brand" : ""}`}>{d.day}</p>
-                    <p className="text-xs text-stone-500">{d.shortDate}</p>
-                  </div>
-                  {d.meal?.image && (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={d.meal.image} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
+                <p
+                  className={`flex w-10 shrink-0 rotate-180 items-center justify-center border-l-2 font-display text-[15px] font-extrabold tracking-[0.15em] [writing-mode:vertical-rl] ${
+                    d.meal ? "border-black/15" : "border-stone-200"
+                  }`}
+                >
+                  {d.day.toUpperCase()}
+                </p>
+                <Link href={`/week/${d.date}`} className="flex min-w-0 flex-1 flex-col justify-center py-2.5 pl-3.5 pr-1">
+                  <span className="flex items-center gap-1.5 text-xs font-bold tracking-wider opacity-80">
+                    {d.isToday && <Icon name="flame" size={15} />}
+                    {d.isToday ? "TONIGHT · " : ""}
+                    {d.shortDate.toUpperCase()}
+                    {d.meal?.servings && ` · MAKES ${d.meal.servings}`}
+                  </span>
+                  {d.meal ? (
+                    <span className={`mt-0.5 font-display font-extrabold leading-tight ${d.isToday ? "text-2xl" : "text-[17px]"}`}>
+                      {d.meal.title}
+                    </span>
+                  ) : (
+                    <span className="mt-0.5 flex items-center gap-1.5 font-bold">
+                      <Icon name="plus" size={18} />
+                      Plan dinner
+                    </span>
                   )}
-                  <p className={`flex-1 ${d.meal ? "font-medium" : "text-stone-400"}`}>{d.meal?.title ?? "Tap to plan dinner"}
-                    {d.meal?.servings && <span className="ml-1 text-sm font-normal text-stone-500">· for {d.meal.servings}</span>}
-                  </p>
                 </Link>
+                {d.meal?.image && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={d.meal.image} alt="" className="my-2 h-14 w-14 shrink-0 self-center rounded-2xl object-cover" />
+                )}
                 {d.meal && (
                   <button
                     type="button"
                     {...handleProps(i)}
-                    className="flex min-h-16 w-12 shrink-0 cursor-grab items-center justify-center text-xl text-stone-400"
+                    className="flex w-12 shrink-0 cursor-grab items-center justify-center opacity-70"
                     aria-label={`Drag ${d.meal.title} to another day`}
                   >
                     <Icon name="grip" />
@@ -87,7 +104,18 @@ export function WeekDays({ days: initial }: { days: DayRow[] }) {
           );
         })}
       </ul>
-      <p className="mt-2 text-center text-xs text-stone-400">Drag the handle to move a meal. Dropping on a planned day swaps them.</p>
+      <p className="mt-3 text-center text-xs text-stone-400">Drag the handle to move a meal. Dropping on a planned day swaps them.</p>
     </>
   );
 }
+
+/** Each weekday keeps its own color, Sunday first. Cobalt Tuesday takes white text; the rest take black. */
+const DAY_TONES = [
+  "bg-day-sun text-night",
+  "bg-day-mon text-night",
+  "bg-day-tue text-white",
+  "bg-day-wed text-night",
+  "bg-day-thu text-night",
+  "bg-day-fri text-night",
+  "bg-day-sat text-night",
+];
