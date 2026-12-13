@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { parseRecipeText, pasteWarning, stepsFromLines, titleFromLink } from "@/lib/recipe-text";
+import { parseRecipeText, pasteWarning, stepsFromLines, stepsToLines, titleFromLink } from "@/lib/recipe-text";
 import { parseIngredientLine } from "@/lib/ingredient-parser";
 
 // What you get when you copy a Budget Bytes recipe card on a phone and paste it.
@@ -280,5 +280,22 @@ Cook the rice.`, "https://example.com/recipes/easy-lemon-rice-recipe/");
       "Garlic Noodles with Beef and Broccoli",
     );
     expect(titleFromLink("not a link")).toBe("");
+  });
+});
+
+describe("stepsToLines", () => {
+  it("round-trips steps with sections through stepsFromLines", () => {
+    const steps = [
+      { section: "For the sauce", text: "Melt the butter." },
+      { section: "For the sauce", text: "Whisk in the flour." },
+      { section: "For the pasta", text: "Boil the water." },
+    ];
+    expect(stepsToLines(steps)).toEqual(["For the sauce:", "Melt the butter.", "Whisk in the flour.", "For the pasta:", "Boil the water."]);
+    expect(stepsFromLines(stepsToLines(steps))).toEqual(steps);
+  });
+
+  it("leaves plain steps as they are", () => {
+    const steps = [{ section: null, text: "Mix." }, { section: null, text: "Bake." }];
+    expect(stepsFromLines(stepsToLines(steps))).toEqual(steps);
   });
 });

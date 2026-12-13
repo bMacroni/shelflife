@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Page } from "@/components/TabBar";
 import { requireHousehold } from "@/lib/household";
@@ -33,6 +34,9 @@ export default async function RecipeDetail({ params }: { params: Promise<{ id: s
           <input type="hidden" name="favorite" value={String(recipe.favorite)} />
           <button className="btn-secondary">{recipe.favorite ? "★ Favorite" : "☆ Favorite"}</button>
         </form>
+        <Link href={`/recipes/${recipe.id}/edit`} className="btn-secondary">
+          Edit
+        </Link>
         {recipe.source_url && (
           <a href={recipe.source_url} target="_blank" rel="noreferrer" className="btn-secondary">
             Open source

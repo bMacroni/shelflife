@@ -75,6 +75,11 @@ export default async function DayPage({
           <input name="url" type="url" required placeholder="https://…" className="input" />
           <button className="btn-primary">Import</button>
         </form>
+        <p className="mt-2 text-sm">
+          <Link href={`/recipes/new?date=${date}`} className="text-brand underline">
+            No link? Add a recipe by hand
+          </Link>
+        </p>
       </section>
 
       <section className="mb-6">

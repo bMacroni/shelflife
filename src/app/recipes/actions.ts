@@ -4,7 +4,10 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireHousehold } from "@/lib/household";
 import { setMeal } from "@/lib/plan";
-import { deleteRecipe as deleteRecipeRow, saveRecipe as saveRecipeRow, setFavorite } from "@/lib/recipes";
+import { rememberPlacement } from "@/lib/items";
+import {
+  deleteRecipe as deleteRecipeRow, saveRecipe as saveRecipeRow, setFavorite, updateRecipe as updateRecipeRow,
+} from "@/lib/recipes";
 import type { Recipe, RecipeStepRow } from "@/lib/types";
 import { isValidDate, weekStart } from "@/lib/week";
 import { stepsFromLines } from "@/lib/recipe-text";
@@ -81,4 +84,34 @@ export async function addToDay(formData: FormData) {
   await setMeal(household.id, date, { recipe_id: String(formData.get("id")), free_text: null });
   revalidatePath("/week");
   redirect(`/week?start=${weekStart(date)}`);
+}
+
+/** Save a recipe edited by hand (UC-03). */
+export async function updateRecipe(formData: FormData) {
+  const { household } = await requireHousehold();
+  const id = String(formData.get("recipe_id") ?? "");
+  const lines = String(formData.get("ingredients") ?? "")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+  const saved = await updateRecipeRow(household.id, id, {
+    title: String(formData.get("title") ?? "").trim() || "Untitled recipe",
+    servings: intOrNull(formData.get("servings")),
+    steps: stepsFromLines(String(formData.get("steps_text") ?? "").split("\n")),
+    ingredient_lines: lines,
+  });
+  if (!saved) redirect("/recipes");
+  revalidatePath("/recipes");
+  revalidatePath(`/recipes/${id}`);
+  revalidatePath("/week");
+  revalidatePath("/list");
+  redirect(`/recipes/${id}`);
+}
+
+/** Change where an ingredient is bought, from a recipe. Saved in the household's item memory (UC-07). */
+export async function placeIngredient(recipeId: string, itemId: string, storeId: string, sectionId: string) {
+  const { household } = await requireHousehold();
+  await rememberPlacement(household.id, itemId, storeId, sectionId);
+  revalidatePath(`/recipes/${recipeId}/edit`);
+  revalidatePath("/list");
 }

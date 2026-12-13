@@ -33,10 +33,7 @@ export async function saveRecipe(householdId: string, r: NewRecipe): Promise<str
     const existing = await findRecipeByUrl(householdId, r.source_url);
     if (existing) return existing;
   }
-  const parsed = r.ingredient_lines.map(parseIngredientLine);
-  const items = await resolveItems(householdId, parsed.map((p) => p.normalized_name));
   const id = randomUUID();
-
   await transaction([
     {
       text: `insert into recipe (id, household_id, title, source_url, image_url, servings, prep_min, cook_min, steps,
@@ -47,27 +44,83 @@ export async function saveRecipe(householdId: string, r: NewRecipe): Promise<str
         JSON.stringify(r.steps), r.import_method, r.needs_review,
       ],
     },
-    ...(parsed.length
-      ? [
-          {
-            text: `insert into recipe_ingredient (recipe_id, position, original_text, quantity, unit, item_id, note)
-                   select $1, p.position, p.original_text, p.quantity, p.unit, p.item_id, p.note
-                   from unnest($2::int[], $3::text[], $4::float8[], $5::text[], $6::uuid[], $7::text[])
-                     as p(position, original_text, quantity, unit, item_id, note)`,
-            params: [
-              id,
-              parsed.map((_, i) => i),
-              parsed.map((p) => p.original_text),
-              parsed.map((p) => p.quantity),
-              parsed.map((p) => p.unit),
-              parsed.map((p) => items.get(p.normalized_name)?.id ?? null),
-              parsed.map((p) => p.note),
-            ],
-          },
-        ]
-      : []),
+    ...(await ingredientInserts(householdId, id, r.ingredient_lines)),
   ]);
   return id;
+}
+
+/** Parses each ingredient line, places it in a store and section, and returns the insert to run. */
+async function ingredientInserts(householdId: string, recipeId: string, lines: string[]) {
+  const parsed = lines.map(parseIngredientLine);
+  if (parsed.length === 0) return [];
+  const items = await resolveItems(householdId, parsed.map((p) => p.normalized_name));
+  return [
+    {
+      text: `insert into recipe_ingredient (recipe_id, position, original_text, quantity, unit, item_id, note)
+             select $1, p.position, p.original_text, p.quantity, p.unit, p.item_id, p.note
+             from unnest($2::int[], $3::text[], $4::float8[], $5::text[], $6::uuid[], $7::text[])
+               as p(position, original_text, quantity, unit, item_id, note)`,
+      params: [
+        recipeId,
+        parsed.map((_, i) => i),
+        parsed.map((p) => p.original_text),
+        parsed.map((p) => p.quantity),
+        parsed.map((p) => p.unit),
+        parsed.map((p) => items.get(p.normalized_name)?.id ?? null),
+        parsed.map((p) => p.note),
+      ],
+    },
+  ];
+}
+
+export type RecipeEdit = {
+  title: string;
+  servings: number | null;
+  steps: RecipeStepRow[];
+  ingredient_lines: string[];
+};
+
+/**
+ * Save changes made by hand (UC-03). The ingredient lines are read again from scratch, the same way an import reads
+ * them. The link, photo and times stay as they were. Planned days keep the recipe, and the list picks up the change.
+ */
+export async function updateRecipe(householdId: string, id: string, r: RecipeEdit): Promise<boolean> {
+  const owned = await queryOne("select 1 from recipe where id = $1 and household_id = $2", [id, householdId]);
+  if (!owned) return false;
+  await transaction([
+    {
+      text: `update recipe set title = $3, servings = $4, steps = $5::jsonb, needs_review = $6
+             where id = $1 and household_id = $2`,
+      params: [id, householdId, r.title, r.servings, JSON.stringify(r.steps), r.ingredient_lines.length === 0],
+    },
+    { text: "delete from recipe_ingredient where recipe_id = $1", params: [id] },
+    ...(await ingredientInserts(householdId, id, r.ingredient_lines)),
+  ]);
+  // Planned days that use this recipe count as changed, so the other phone and the list refresh.
+  await query("update planned_meal set updated_at = now() where household_id = $1 and recipe_id = $2", [householdId, id]);
+  return true;
+}
+
+export type IngredientPlacement = {
+  id: string;
+  original_text: string;
+  item_id: string | null;
+  item_name: string | null;
+  store_id: string | null;
+  section_id: string | null;
+};
+
+/** Each ingredient of a recipe with the store and section its item is bought in. */
+export async function ingredientPlacements(householdId: string, recipeId: string): Promise<IngredientPlacement[]> {
+  return query<IngredientPlacement>(
+    `select ri.id, ri.original_text, i.id as item_id, i.name as item_name, i.store_id, i.section_id
+     from recipe_ingredient ri
+     join recipe r on r.id = ri.recipe_id and r.household_id = $1
+     left join item i on i.id = ri.item_id and i.household_id = $1
+     where ri.recipe_id = $2
+     order by ri.position`,
+    [householdId, recipeId],
+  );
 }
 
 export async function getRecipe(householdId: string, id: string) {

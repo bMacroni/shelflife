@@ -9,10 +9,13 @@ export function LineSheet({
   line,
   layout,
   onClose,
+  onSave,
 }: {
   line: { id: string; store_id: string | null; section_id: string | null; item: { name: string } };
   layout: LayoutData;
   onClose: () => void;
+  /** Where to save the choice. Defaults to fixing a line on this week's list. */
+  onSave?: (storeId: string, sectionId: string) => Promise<void>;
 }) {
   const [storeId, setStoreId] = useState(line.store_id ?? layout.stores[0]?.id ?? "");
   const [sectionId, setSectionId] = useState(line.section_id ?? layout.sections[0]?.id ?? "");
@@ -55,7 +58,7 @@ export function LineSheet({
           disabled={pending || !storeId || !sectionId}
           onClick={() =>
             start(async () => {
-              await correctPlacement(line.id, storeId, sectionId);
+              await (onSave ? onSave(storeId, sectionId) : correctPlacement(line.id, storeId, sectionId));
               onClose();
             })
           }

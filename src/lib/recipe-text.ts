@@ -97,6 +97,18 @@ export function stepsFromLines(lines: string[]): PastedStep[] {
   return steps;
 }
 
+/** Steps back to editable lines, with "Section:" lines where a group starts, so stepsFromLines reads them back. */
+export function stepsToLines(steps: { section: string | null; text: string }[]): string[] {
+  const lines: string[] = [];
+  let section: string | null = null;
+  for (const step of steps) {
+    if (step.section && step.section !== section) lines.push(`${step.section}:`);
+    section = step.section;
+    lines.push(step.text);
+  }
+  return lines;
+}
+
 export function parseRecipeText(text: string, link = ""): PastedRecipe {
   const lines = splitLines(text);
 
