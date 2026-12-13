@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { indexAt, reorder } from "@/lib/drag";
+import { autoScrollStep, indexAt, reorder } from "@/lib/drag";
 
 const rows = [
   { top: 0, bottom: 60 },
@@ -22,5 +22,18 @@ describe("dragging rows", () => {
     expect(reorder(["a", "b", "c", "d"], 3, 1)).toEqual(["a", "d", "b", "c"]);
     expect(reorder(["a", "b"], 1, 1)).toEqual(["a", "b"]);
     expect(reorder(["a", "b"], 0, 5)).toEqual(["a", "b"]);
+  });
+
+  it("finds a later row from boxes measured before the drag (the dragged row doesn't follow the finger)", () => {
+    // Dragging row 0 down: the finger is over row 2's place, whatever row 0 looks like on screen now.
+    expect(indexAt(150, rows)).toBe(2);
+  });
+
+  it("scrolls near the edges only", () => {
+    expect(autoScrollStep(400, 800)).toBe(0);
+    expect(autoScrollStep(5, 800)).toBeLessThan(0);
+    expect(autoScrollStep(795, 800)).toBeGreaterThan(0);
+    expect(autoScrollStep(0, 800)).toBe(-14);
+    expect(autoScrollStep(800, 800)).toBe(14);
   });
 });
