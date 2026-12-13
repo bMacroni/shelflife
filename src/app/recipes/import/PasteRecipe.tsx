@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { parseRecipeText } from "@/lib/recipe-text";
+import { parseRecipeText, pasteWarning } from "@/lib/recipe-text";
 import { RecipeForm, type FormPreview } from "./RecipeForm";
 
 /** Paste a recipe's text when a site won't let the app read the link. */
@@ -9,12 +9,13 @@ export function PasteRecipe({ url, planDate }: { url: string; planDate: string }
   const [text, setText] = useState("");
   const [link, setLink] = useState(url);
   const [preview, setPreview] = useState<FormPreview | null>(null);
+  const [warning, setWarning] = useState<string | null>(null);
 
   if (preview) {
     return (
       <div className="space-y-4">
         <p className="rounded-xl bg-amber-50 p-3 text-amber-800">
-          Here is what the app read. Fix anything that looks off, then save.
+          {warning ?? "Here is what the app read. Fix anything that looks off, then save."}
         </p>
         <RecipeForm preview={preview} planDate={planDate} editSteps />
         <button type="button" className="btn-secondary w-full" onClick={() => setPreview(null)}>
@@ -26,6 +27,7 @@ export function PasteRecipe({ url, planDate }: { url: string; planDate: string }
 
   const read = () => {
     const r = parseRecipeText(text);
+    setWarning(pasteWarning(text, r));
     setPreview({
       source_url: link.trim(),
       title: r.title,
@@ -43,9 +45,13 @@ export function PasteRecipe({ url, planDate }: { url: string; planDate: string }
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-stone-600">
-        Open the recipe on your phone, select the recipe from its title down through the steps, copy it, and paste it below.
-      </p>
+      <div className="space-y-1 text-sm text-stone-600">
+        <p>Copy the recipe from its title down through the steps, and paste it below.</p>
+        <p>
+          On a phone, tap the site&apos;s <strong>Print Recipe</strong> button first. It shows just the recipe, so you can
+          long-press, tap <strong>Select all</strong>, then <strong>Copy</strong>.
+        </p>
+      </div>
       <label className="block text-sm font-medium">
         Recipe text
         <textarea

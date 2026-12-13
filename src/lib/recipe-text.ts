@@ -31,6 +31,9 @@ const JUNK = [
   /^(course|cuisine|author|keyword|calories|cost|diet)\b/i,
   /^\$\d/, // "$8.53 recipe / $2.13 serving"
   /^https?:\/\//i,
+  /^see how we calculate recipe costs/i,
+  /^(advertisement|ads?|sponsored|report this ad|skip ad|close ad|close|play video|watch now|video player is loading\.?)$/i,
+  /^(skip to (main )?content|home|recipes|about|shop|subscribe|newsletter|log ?in|sign ?in)$/i,
 ];
 
 const BULLET = /^(?:[▢☐□■●•◦·▪‣*–—-]|\[\s?\])\s*/;
@@ -95,12 +98,15 @@ export function stepsFromLines(lines: string[]): PastedStep[] {
 }
 
 export function parseRecipeText(text: string): PastedRecipe {
-  const lines = text.split(/\r?\n/).map(clean).filter(Boolean);
+  const lines = splitLines(text);
 
-  const ingIdx = lastIndex(lines, (l) => INGREDIENTS_HEADING.test(l));
-  const stepIdx = ingIdx >= 0 ? lines.findIndex((l, i) => i > ingIdx && STEPS_HEADING.test(l)) : lines.findIndex((l) => STEPS_HEADING.test(l));
+  // A full-page copy can have more than one "Ingredients" heading (the article and the recipe card).
+  // Use the one with the most lines that start with an amount under it.
+  const ingIdx = bestIngredientsHeading(lines);
+  const stepIdx =
+    ingIdx >= 0 ? lines.findIndex((l, i) => i > ingIdx && isStepsHeading(l)) : lines.findIndex((l) => isStepsHeading(l));
 
-  const title = lines.find((l) => !isJunk(l) && !INGREDIENTS_HEADING.test(l) && !STEPS_HEADING.test(l) && !findServingsLine(l) && l.length <= 120) ?? "";
+  const title = findTitle(lines, ingIdx >= 0 ? ingIdx : stepIdx >= 0 ? stepIdx : lines.length);
   const servings = findServings(ingIdx >= 0 ? lines.slice(0, ingIdx + 1) : lines);
 
   let ingredientLines: string[];
@@ -115,7 +121,7 @@ export function parseRecipeText(text: string): PastedRecipe {
     const body = lines.filter((l) => l !== title && !isJunk(l));
     const firstStep = body.findIndex((l) => !LEADING_QUANTITY.test(l) && l.length > 60);
     ingredientLines = (firstStep >= 0 ? body.slice(0, firstStep) : body).filter((l) => LEADING_QUANTITY.test(l));
-    stepLines = firstStep >= 0 ? body.slice(firstStep) : [];
+    stepLines = firstStep >= 0 ? body.slice(firstStep, endOf(body, firstStep)) : [];
     if (stepIdx >= 0) stepLines = lines.slice(stepIdx + 1, endOf(lines, stepIdx + 1));
   }
 
@@ -125,16 +131,121 @@ export function parseRecipeText(text: string): PastedRecipe {
   return { title, servings, ingredients, steps: stepsFromLines(stepLines) };
 }
 
-function findServingsLine(line: string): boolean {
-  return /^(servings?|serves|yield|makes)\b/i.test(line);
+/**
+ * Break pasted text into clean lines. Phones often run list items together,
+ * so also split at checkboxes and bullets in the middle of a line, and between
+ * numbered steps that landed on one line ("...boil. 2. Make the sauce...").
+ */
+export function splitLines(text: string): string[] {
+  return text
+    .replace(/\u00a0/g, " ")
+    .split(/\r?\n|\s*[▢☐□]\s*|\s+[•●]\s+/)
+    .flatMap((l) => l.split(/(?<=[.!?)])\s+(?=(?:step\s*)?\d{1,2}\s*[.)]\s+[A-Za-z])/i))
+    .map(clean)
+    .filter(Boolean);
 }
 
-function lastIndex<T>(items: T[], test: (item: T) => boolean): number {
-  for (let i = items.length - 1; i >= 0; i--) if (test(items[i])) return i;
-  return -1;
+// Words a recipe card puts next to its headings ("Ingredients US Customary Metric 1x 2x 3x").
+function headingText(line: string): string {
+  return line
+    .replace(/\b(us customary|metric|imperial|cook mode)\b/gi, " ")
+    .replace(/\b\d+(\.\d+)?\s*x\b/gi, " ")
+    .replace(/[^a-z ]/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function isIngredientsHeading(line: string): boolean {
+  return line.length <= 60 && INGREDIENTS_HEADING.test(headingText(line));
+}
+
+function isStepsHeading(line: string): boolean {
+  return line.length <= 60 && STEPS_HEADING.test(headingText(line));
+}
+
+function bestIngredientsHeading(lines: string[]): number {
+  let best = -1;
+  let bestScore = -1;
+  lines.forEach((line, i) => {
+    if (!isIngredientsHeading(line)) return;
+    let score = 0;
+    for (let j = i + 1; j < lines.length && j <= i + 40; j++) {
+      if (isStepsHeading(lines[j]) || isIngredientsHeading(lines[j]) || END_HEADING.test(lines[j])) break;
+      if (LEADING_QUANTITY.test(lines[j])) score++;
+    }
+    if (score >= bestScore) {
+      best = i;
+      bestScore = score;
+    }
+  });
+  return best;
+}
+
+// Lines a recipe card shows right under its title.
+const CARD_MARKER = /^((print|pin|save)( recipe)?|\$\d.*\b(recipe|serving)\b.*|\d+(\.\d+)? from \d+ (votes?|reviews?|ratings?)|(prep|cook|total) time\b.*)$/i;
+
+function couldBeTitle(line: string): boolean {
+  return (
+    line.length >= 3 &&
+    line.length <= 100 &&
+    !isJunk(line) &&
+    !isIngredientsHeading(line) &&
+    !isStepsHeading(line) &&
+    !findServingsLine(line) &&
+    !END_HEADING.test(line) &&
+    !/^[a-z]/.test(line) && // starts mid-sentence
+    !/[.!?:,]$/.test(line) &&
+    !LEADING_QUANTITY.test(line)
+  );
+}
+
+/**
+ * The title, from the lines before the ingredients. Tries, in order:
+ * the line just above the recipe card's Print/Pin/rating lines; a name that
+ * shows up twice (the article heading and the card); the first likely line.
+ */
+function findTitle(lines: string[], before: number): string {
+  const head = lines.slice(0, before);
+
+  let marker = -1;
+  for (let i = head.length - 1; i >= 0; i--) {
+    if (CARD_MARKER.test(head[i])) marker = i;
+    else if (marker >= 0 && marker - i > 3) break;
+  }
+  if (marker >= 0) {
+    for (let i = marker - 1; i >= 0 && i >= marker - 4; i--) if (couldBeTitle(head[i])) return head[i];
+  }
+
+  const seen = new Map<string, number>();
+  for (const l of lines) seen.set(l.toLowerCase(), (seen.get(l.toLowerCase()) ?? 0) + 1);
+  const repeated = head.find((l) => couldBeTitle(l) && l.split(" ").length >= 3 && (seen.get(l.toLowerCase()) ?? 0) >= 2);
+  if (repeated) return repeated;
+
+  return head.find(couldBeTitle) ?? lines.find(couldBeTitle) ?? "";
+}
+
+function findServingsLine(line: string): boolean {
+  return /^(servings?|serves|yield|makes)\b/i.test(line);
 }
 
 function endOf(lines: string[], from: number): number {
   const i = lines.findIndex((l, idx) => idx >= from && END_HEADING.test(l));
   return i >= 0 ? i : lines.length;
+}
+
+/**
+ * A plain-words warning when a paste looks like only part of a recipe,
+ * which happens when a phone's text selection misses the top of the page.
+ */
+export function pasteWarning(text: string, recipe: PastedRecipe): string | null {
+  const first = text.trim().charAt(0);
+  const startsMidSentence = /[a-z]/.test(first);
+  if (recipe.ingredients.length === 0 && startsMidSentence) {
+    return "This looks like only the end of the recipe (it starts partway through a sentence), so there are no ingredients or title. Go back and copy the whole recipe, or fill them in below.";
+  }
+  if (recipe.ingredients.length === 0) {
+    return "No ingredients were found in the paste. Go back and copy the whole recipe, or type them in below.";
+  }
+  if (!recipe.title) return "No title was found. Type one in below.";
+  return null;
 }
