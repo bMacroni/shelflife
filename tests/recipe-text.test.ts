@@ -299,3 +299,10 @@ describe("stepsToLines", () => {
     expect(stepsFromLines(stepsToLines(steps))).toEqual(steps);
   });
 });
+
+describe("recipe card buttons", () => {
+  it("drops favorite and collection buttons copied with a recipe", () => {
+    const r = parseRecipeText("Garlic Noodles\nIngredients\nAdd to Google favorite\n8 oz spaghetti\n2 cloves garlic\nInstructions\n1. Boil the noodles.");
+    expect(r.ingredients.join("\n")).not.toMatch(/google/i);
+  });
+});

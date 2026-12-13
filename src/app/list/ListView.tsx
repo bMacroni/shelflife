@@ -5,7 +5,7 @@ import { LineSheet, useLongPress } from "@/components/LineSheet";
 import { SwipeRow } from "@/components/SwipeRow";
 import { groupByStore, type LayoutData } from "@/lib/grouping";
 import type { ListLine } from "@/lib/list";
-import { setHaveIt } from "./actions";
+import { removeFromList, setHaveIt } from "./actions";
 
 export function ListView({
   lines,
@@ -20,6 +20,8 @@ export function ListView({
   const [showHave, setShowHave] = useState(false);
   // "Have it" marks shown right away, before the server answers.
   const [marks, setMarks] = useState<Record<string, boolean>>({});
+  // Lines removed on this phone, hidden right away.
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
   const [undo, setUndo] = useState<{ line: ListLine; haveIt: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -34,7 +36,9 @@ export function ListView({
   }, [lines]);
   useEffect(() => () => clearTimeout(undoTimer.current), []);
 
-  const shown = lines.map((l) => (l.id in marks ? { ...l, have_it: marks[l.id] } : l));
+  const shown = lines
+    .filter((l) => !removed.has(l.id))
+    .map((l) => (l.id in marks ? { ...l, have_it: marks[l.id] } : l));
   const active = shown.filter((l) => !l.have_it);
   const have = shown.filter((l) => l.have_it);
   const { unsorted, stores } = groupByStore(active, layout);
@@ -59,12 +63,38 @@ export function ListView({
     });
   }
 
+  function remove(line: ListLine, meals: string[]) {
+    const name = line.item.name;
+    const question =
+      line.origin === "recipe"
+        ? `Remove "${name}" from the list and from ${meals.length ? meals.join(", ") : "this week's recipes"}? It won't come back for ${meals.length === 1 ? "that recipe" : "those recipes"}.`
+        : line.origin === "staple"
+          ? `Remove "${name}" from the list and from your staples?`
+          : `Remove "${name}" from this list?`;
+    if (!window.confirm(question)) return;
+    setError(null);
+    setUndo(null);
+    setRemoved((r) => new Set(r).add(line.id));
+    start(async () => {
+      try {
+        await removeFromList(line.id);
+      } catch {
+        setRemoved((r) => {
+          const next = new Set(r);
+          next.delete(line.id);
+          return next;
+        });
+        setError(`${name} wasn't removed. Check your connection and try again.`);
+      }
+    });
+  }
+
   return (
     <>
       {unsorted.length > 0 && (
         <section className="mb-5">
           <h2 className="mb-1 font-semibold text-amber-800">Unsorted · press and hold to place</h2>
-          <Lines lines={unsorted} mealTitles={mealTitles} onEdit={setEditing} onMark={mark} />
+          <Lines lines={unsorted} mealTitles={mealTitles} onEdit={setEditing} onMark={mark} onRemove={remove} />
         </section>
       )}
       {stores.map((store) => (
@@ -73,7 +103,7 @@ export function ListView({
           {store.sections.map((section) => (
             <div key={section.sectionId} className="mb-3">
               <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-stone-500">{section.name}</h3>
-              <Lines lines={section.lines} mealTitles={mealTitles} onEdit={setEditing} onMark={mark} />
+              <Lines lines={section.lines} mealTitles={mealTitles} onEdit={setEditing} onMark={mark} onRemove={remove} />
             </div>
           ))}
         </section>
@@ -85,7 +115,7 @@ export function ListView({
           <button className="text-sm text-stone-500 underline" onClick={() => setShowHave(!showHave)}>
             {have.length} skipped this week (already have them)
           </button>
-          {showHave && <Lines lines={have} mealTitles={mealTitles} onEdit={setEditing} onMark={mark} />}
+          {showHave && <Lines lines={have} mealTitles={mealTitles} onEdit={setEditing} onMark={mark} onRemove={remove} />}
         </section>
       )}
       {editing && <LineSheet line={editing} layout={layout} onClose={() => setEditing(null)} />}
@@ -108,22 +138,25 @@ export function ListView({
 }
 
 type Mark = (line: ListLine, haveIt: boolean) => void;
+type Remove = (line: ListLine, meals: string[]) => void;
 
 function Lines({
   lines,
   mealTitles,
   onEdit,
   onMark,
+  onRemove,
 }: {
   lines: ListLine[];
   mealTitles: Record<string, string>;
   onEdit: (l: ListLine) => void;
   onMark: Mark;
+  onRemove: Remove;
 }) {
   return (
     <ul className="card divide-y divide-stone-100 overflow-hidden">
       {lines.map((line) => (
-        <Row key={line.id} line={line} mealTitles={mealTitles} onEdit={onEdit} onMark={onMark} />
+        <Row key={line.id} line={line} mealTitles={mealTitles} onEdit={onEdit} onMark={onMark} onRemove={onRemove} />
       ))}
     </ul>
   );
@@ -134,11 +167,13 @@ function Row({
   mealTitles,
   onEdit,
   onMark,
+  onRemove,
 }: {
   line: ListLine;
   mealTitles: Record<string, string>;
   onEdit: (l: ListLine) => void;
   onMark: Mark;
+  onRemove: Remove;
 }) {
   const [open, setOpen] = useState(false);
   const press = useLongPress(() => onEdit(line));
@@ -166,12 +201,15 @@ function Row({
       {open && (
         <div className="space-y-2 px-4 pb-3 text-sm">
           {meals.length > 0 && <p className="text-stone-600">For: {meals.join(", ")}</p>}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button className="btn-secondary text-sm" onClick={() => onMark(line, !line.have_it)}>
               {line.have_it ? "Put back on the list" : "Have it this week"}
             </button>
             <button className="btn-secondary text-sm" onClick={() => onEdit(line)}>
               Change store or section
+            </button>
+            <button className="btn-secondary text-sm text-red-700" onClick={() => onRemove(line, meals)}>
+              Remove
             </button>
           </div>
         </div>

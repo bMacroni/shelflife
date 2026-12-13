@@ -34,6 +34,7 @@ const JUNK = [
   /^see how we calculate recipe costs/i,
   /^(advertisement|ads?|sponsored|report this ad|skip ad|close ad|close|play video|watch now|video player is loading\.?)$/i,
   /^(skip to (main )?content|home|recipes|about|shop|subscribe|newsletter|log ?in|sign ?in)$/i,
+  /^(add|save) to (google |my )?(favorites?|favourites?|collections?|recipe box|meal plan)$/i, // "Add to Google favorite"
 ];
 
 const BULLET = /^(?:[▢☐□■●•◦·▪‣*–—-]|\[\s?\])\s*/;
