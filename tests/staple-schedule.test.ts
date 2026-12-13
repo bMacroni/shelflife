@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { PlanStaple } from "@/lib/list-builder";
-import { currentFrequency, describeSchedule, frequencySettings, nextDueWeek, parseFrequency } from "@/lib/staple-schedule";
+import {
+  currentFrequency,
+  describePause,
+  describeSchedule,
+  frequencySettings,
+  isPausedUntilDate,
+  nextDueWeek,
+  parseFrequency,
+  pauseDate,
+} from "@/lib/staple-schedule";
 
 const week = "2026-12-13";
 const base: PlanStaple = {
@@ -32,5 +41,23 @@ describe("schedule words", () => {
     expect(currentFrequency(s, week)).toBe("biweekly-next");
     expect(currentFrequency(s, "2026-12-20")).toBe("biweekly-this");
     expect(currentFrequency(base, week)).toBe("weekly");
+  });
+});
+
+describe("pause until a date", () => {
+  it("says when a paused staple comes back", () => {
+    const s = { ...base, paused_until: "2027-01-05" };
+    expect(describePause(s, week)).toBe("Paused until Jan 5, back on the Jan 10 list");
+    expect(isPausedUntilDate(s, "2027-01-10")).toBe(false);
+    expect(describePause(base, week)).toBeNull();
+  });
+  it("keeps the every-other-week rhythm after a pause", () => {
+    const s = { ...base, every_n_weeks: 2, paused_until: "2026-12-14" };
+    expect(describePause(s, week)).toBe("Paused until Dec 14, back on the Dec 27 list");
+  });
+  it("only saves a date from today on", () => {
+    expect(pauseDate("2026-12-20", week)).toBe("2026-12-20");
+    expect(pauseDate("2026-12-01", week)).toBeNull();
+    expect(pauseDate("soon", week)).toBeNull();
   });
 });
