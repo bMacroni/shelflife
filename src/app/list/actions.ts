@@ -4,7 +4,16 @@ import { revalidatePath } from "next/cache";
 import { requireHousehold } from "@/lib/household";
 import { parseIngredientLine } from "@/lib/ingredient-parser";
 import { rememberPlacement, resolveItems } from "@/lib/items";
-import { addOneOffLine, getList, loadListLines, moveLine, placeLine, setLineChecked, setLineHaveIt } from "@/lib/list";
+import {
+  addOneOffLine,
+  getList,
+  loadListLines,
+  moveLine,
+  placeLine,
+  removeLine,
+  setLineChecked,
+  setLineHaveIt,
+} from "@/lib/list";
 import { formatAmount } from "@/lib/units";
 import { isValidDate } from "@/lib/week";
 
@@ -46,6 +55,15 @@ export async function correctPlacement(lineId: string, storeId: string, sectionI
   const itemId = await placeLine(household.id, lineId, storeId, sectionId);
   if (itemId) await rememberPlacement(household.id, itemId, storeId, sectionId);
   revalidatePath("/list");
+}
+
+/** Take a line off the list for good (and out of this week's recipes or the staples, so it stays gone). */
+export async function removeFromList(lineId: string) {
+  const { household } = await requireHousehold();
+  await removeLine(household.id, lineId);
+  revalidatePath("/list");
+  revalidatePath("/more/staples");
+  revalidatePath("/recipes", "layout");
 }
 
 /** Fresh lines for Shop mode. */

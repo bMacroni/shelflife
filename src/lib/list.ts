@@ -235,3 +235,30 @@ export async function skipStapleForWeek(householdId: string, week: string, itemI
     [list.id, itemId, skip, householdId],
   );
 }
+
+/**
+ * Remove a line from the list for good, so a rebuild doesn't bring it back.
+ * One-off: just the line. Staple: the line and the staple. Recipe: the line, and that item's
+ * ingredient lines in the recipes planned this week (for junk like "Add to Google favorite").
+ * A recipe item that is also a staple comes back as a staple line; remove that from Staples.
+ */
+export async function removeLine(householdId: string, lineId: string) {
+  const line = await queryOne<{ id: string; list_id: string; item_id: string; origin: ListItem["origin"]; week_start: string }>(
+    `select li.id, li.list_id, li.item_id, li.origin, g.week_start::text as week_start
+     from list_item li join grocery_list g on g.id = li.list_id
+     where li.id = $2 and g.household_id = $1`,
+    [householdId, lineId],
+  );
+  if (!line) return;
+  if (line.origin === "staple") {
+    await query("delete from staple where household_id = $1 and item_id = $2", [householdId, line.item_id]);
+  }
+  if (line.origin === "recipe") await query(
+    `delete from recipe_ingredient ri
+     using planned_meal m, recipe r
+     where ri.recipe_id = m.recipe_id and r.id = m.recipe_id and r.household_id = $1
+       and m.household_id = $1 and m.date between $2 and $3 and ri.item_id = $4`,
+    [householdId, line.week_start, addDays(line.week_start, 6), line.item_id],
+  );
+  await query("delete from list_item where id = $1 and list_id = $2", [line.id, line.list_id]);
+}
