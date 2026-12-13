@@ -1,22 +1,32 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { Icon } from "@/components/Icon";
 import { LineSheet, useLongPress } from "@/components/LineSheet";
-import { SwipeRow } from "@/components/SwipeRow";
 import { groupByStore, type LayoutData } from "@/lib/grouping";
 import type { ListLine } from "@/lib/list";
 import { removeFromList, setHaveIt } from "./actions";
+
+// Store banners and section chips cycle through the Night Market colors.
+const STORE_TONES = ["bg-brand text-night", "bg-coral text-night", "bg-day-tue text-white", "bg-lilac text-night"];
+const SECTION_TONES = ["bg-pink", "bg-amber", "bg-lilac", "bg-coral", "bg-day-sat", "bg-brand"];
 
 export function ListView({
   lines,
   layout,
   mealTitles,
+  week,
 }: {
   lines: ListLine[];
   layout: LayoutData;
   mealTitles: Record<string, string>;
+  week: string;
 }) {
   const [editing, setEditing] = useState<ListLine | null>(null);
+  const [menu, setMenu] = useState<ListLine | null>(null);
+  // Tiles marked "have it" on this visit stay in place (lit up), so a second tap can put them back.
+  const [lit, setLit] = useState<Set<string>>(new Set());
   const [showHave, setShowHave] = useState(false);
   // "Have it" marks shown right away, before the server answers.
   const [marks, setMarks] = useState<Record<string, boolean>>({});
@@ -39,12 +49,14 @@ export function ListView({
   const shown = lines
     .filter((l) => !removed.has(l.id))
     .map((l) => (l.id in marks ? { ...l, have_it: marks[l.id] } : l));
-  const active = shown.filter((l) => !l.have_it);
-  const have = shown.filter((l) => l.have_it);
+  const active = shown.filter((l) => !l.have_it || lit.has(l.id));
+  const have = shown.filter((l) => l.have_it && !lit.has(l.id));
+  const left = active.filter((l) => !l.have_it).length;
   const { unsorted, stores } = groupByStore(active, layout);
 
   function mark(line: ListLine, haveIt: boolean, offerUndo = true) {
     setError(null);
+    if (haveIt) setLit((r) => new Set(r).add(line.id));
     setMarks((m) => ({ ...m, [line.id]: haveIt }));
     clearTimeout(undoTimer.current);
     if (offerUndo) {
@@ -89,38 +101,108 @@ export function ListView({
     });
   }
 
+  const tiles = (ls: ListLine[]) => (
+    <ul className="grid grid-cols-3 gap-2">
+      {ls.map((line) => (
+        <Tile key={line.id} line={line} onTap={() => mark(line, !line.have_it)} onHold={() => setMenu(line)} />
+      ))}
+    </ul>
+  );
+  const sectionTone = (id: string) => SECTION_TONES[Math.max(0, layout.sections.findIndex((s) => s.id === id)) % SECTION_TONES.length];
+  const storeTone = (id: string) => STORE_TONES[Math.max(0, layout.stores.findIndex((s) => s.id === id)) % STORE_TONES.length];
+
   return (
     <>
       {unsorted.length > 0 && (
-        <section className="mb-5">
-          <h2 className="mb-1 font-semibold text-amber-800">Unsorted · press and hold to place</h2>
-          <Lines lines={unsorted} mealTitles={mealTitles} onEdit={setEditing} onMark={mark} onRemove={remove} />
+        <section className="mb-6">
+          <div className="mb-3 flex items-center gap-2 rounded-3xl border-2 border-dashed border-amber px-4 py-3 text-amber">
+            <Icon name="alert" size={20} />
+            <h2 className="font-display text-base font-extrabold uppercase">Unsorted</h2>
+            <span className="ml-auto text-xs font-semibold">Hold a tile to place it</span>
+          </div>
+          {tiles(unsorted)}
         </section>
       )}
-      {stores.map((store) => (
-        <section key={store.storeId} className="mb-5">
-          <h2 className="mb-2 text-lg font-bold">{store.name}</h2>
-          {store.sections.map((section) => (
-            <div key={section.sectionId} className="mb-3">
-              <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-stone-500">{section.name}</h3>
-              <Lines lines={section.lines} mealTitles={mealTitles} onEdit={setEditing} onMark={mark} onRemove={remove} />
+      {stores.map((store) => {
+        const count = store.sections.reduce((n, s) => n + s.lines.filter((l) => !l.have_it).length, 0);
+        return (
+          <section key={store.storeId} className="mb-7">
+            <div className={`mb-3 flex items-center gap-3 rounded-[1.75rem] px-5 py-4 ${storeTone(store.storeId)}`}>
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate font-display text-2xl font-extrabold uppercase leading-none">{store.name}</h2>
+                <p className="mt-1 text-xs font-bold uppercase tracking-wide opacity-75">
+                  {count === 0 ? "All set" : `${count} to get`}
+                </p>
+              </div>
+              {!store.isEither && count > 0 && (
+                <Link
+                  href={`/list/shop/${store.storeId}?week=${week}`}
+                  className="flex items-center gap-1.5 rounded-full bg-night px-4 py-2.5 text-sm font-bold text-ink"
+                >
+                  <Icon name="bag" size={18} />
+                  Shop it
+                </Link>
+              )}
             </div>
-          ))}
-        </section>
-      ))}
-      {active.length === 0 && <p className="text-stone-500">Nothing on the list yet. Plan a meal or add a staple.</p>}
-      {active.length > 0 && <p className="mb-2 text-center text-xs text-stone-400">Swipe an item left if you already have it.</p>}
+            {store.sections.map((section) => (
+              <div key={section.sectionId} className="mb-4">
+                <h3
+                  className={`mb-2 inline-flex rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-night ${sectionTone(section.sectionId)}`}
+                >
+                  {section.name}
+                </h3>
+                {tiles(section.lines)}
+              </div>
+            ))}
+          </section>
+        );
+      })}
+      {active.length === 0 && (
+        <p className="rounded-3xl border-2 border-dashed border-stone-300 p-6 text-center text-stone-500">
+          Nothing on the list yet. Plan a meal or add a staple.
+        </p>
+      )}
+      {active.length > 0 && (
+        <p className="mb-2 text-center text-xs text-stone-400">
+          {left === 0 ? "You have everything. Nice." : "Tap a tile if you already have it. Hold it to move or remove."}
+        </p>
+      )}
       {have.length > 0 && (
         <section className="mt-6">
-          <button className="text-sm text-stone-500 underline" onClick={() => setShowHave(!showHave)}>
-            {have.length} skipped this week (already have them)
+          <button
+            className="mb-3 flex items-center gap-2 rounded-full border-2 border-stone-300 px-4 py-2 text-sm font-semibold text-stone-600"
+            onClick={() => setShowHave(!showHave)}
+            aria-expanded={showHave}
+          >
+            <Icon name="check" size={16} />
+            {have.length} skipped this week
+            <Icon name={showHave ? "arrowUp" : "arrowDown"} size={16} />
           </button>
-          {showHave && <Lines lines={have} mealTitles={mealTitles} onEdit={setEditing} onMark={mark} onRemove={remove} />}
+          {showHave && tiles(have)}
         </section>
+      )}
+      {menu && (
+        <ItemMenu
+          line={menu}
+          meals={menu.sources.map((id) => mealTitles[id]).filter(Boolean)}
+          onClose={() => setMenu(null)}
+          onMark={(haveIt) => {
+            setMenu(null);
+            mark(menu, haveIt);
+          }}
+          onMove={() => {
+            setMenu(null);
+            setEditing(menu);
+          }}
+          onRemove={(meals) => {
+            setMenu(null);
+            remove(menu, meals);
+          }}
+        />
       )}
       {editing && <LineSheet line={editing} layout={layout} onClose={() => setEditing(null)} />}
       {(undo || error) && (
-        <div className="fixed inset-x-0 bottom-20 z-20 mx-auto flex max-w-xl px-4" role="status">
+        <div className="fixed inset-x-0 bottom-24 z-20 mx-auto flex max-w-xl px-4" role="status">
           <div className="flex w-full items-center justify-between gap-3 rounded-full bg-ink px-5 py-3 text-sm font-semibold text-night shadow-lg">
             <span>
               {error ?? (undo!.haveIt ? `${undo!.line.item.name}: have it this week` : `${undo!.line.item.name} is back on the list`)}
@@ -137,83 +219,90 @@ export function ListView({
   );
 }
 
-type Mark = (line: ListLine, haveIt: boolean) => void;
-type Remove = (line: ListLine, meals: string[]) => void;
-
-function Lines({
-  lines,
-  mealTitles,
-  onEdit,
-  onMark,
-  onRemove,
-}: {
-  lines: ListLine[];
-  mealTitles: Record<string, string>;
-  onEdit: (l: ListLine) => void;
-  onMark: Mark;
-  onRemove: Remove;
-}) {
+/** One item as a tile. Tap: have it (or put it back). Hold: the item's options. */
+function Tile({ line, onTap, onHold }: { line: ListLine; onTap: () => void; onHold: () => void }) {
+  const press = useLongPress(onHold);
+  const have = line.have_it;
+  const guessed = !line.item.confirmed && line.item.source === "ai";
   return (
-    <ul className="card divide-y divide-stone-100 overflow-hidden">
-      {lines.map((line) => (
-        <Row key={line.id} line={line} mealTitles={mealTitles} onEdit={onEdit} onMark={onMark} onRemove={onRemove} />
-      ))}
-    </ul>
+    <li className="select-none">
+      <button
+        {...press}
+        onClick={() => !press.wasLongPress() && onTap()}
+        aria-pressed={have}
+        className={`relative flex aspect-square w-full flex-col justify-between rounded-[1.25rem] p-3 text-left transition-colors active:scale-95 ${
+          have
+            ? "bg-brand text-night"
+            : line.from_last_week
+              ? "border-2 border-dashed border-stone-400 bg-night"
+              : "bg-surface"
+        }`}
+      >
+        <span className="flex h-5 items-center justify-end gap-1">
+          {have ? (
+            <Icon name="check" size={20} label="Have it" />
+          ) : (
+            <>
+              {guessed && <Icon name="alert" size={16} className="text-amber" label="Guessed placement" />}
+              {line.origin === "staple" && <Icon name="repeat" size={16} className="text-stone-500" label="Staple" />}
+            </>
+          )}
+        </span>
+        <span>
+          <span className={`line-clamp-3 text-[15px] font-bold leading-tight ${have ? "line-through decoration-2" : ""}`}>
+            {line.item.name}
+          </span>
+          {line.quantity_text && (
+            <span className={`mt-0.5 block truncate text-xs ${have ? "text-night/70" : "text-stone-500"}`}>{line.quantity_text}</span>
+          )}
+          {!have && line.from_last_week && <span className="mt-0.5 block text-[10px] font-semibold text-stone-500">LAST WEEK</span>}
+        </span>
+      </button>
+    </li>
   );
 }
 
-function Row({
+function ItemMenu({
   line,
-  mealTitles,
-  onEdit,
+  meals,
+  onClose,
   onMark,
+  onMove,
   onRemove,
 }: {
   line: ListLine;
-  mealTitles: Record<string, string>;
-  onEdit: (l: ListLine) => void;
-  onMark: Mark;
-  onRemove: Remove;
+  meals: string[];
+  onClose: () => void;
+  onMark: (haveIt: boolean) => void;
+  onMove: () => void;
+  onRemove: (meals: string[]) => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const press = useLongPress(() => onEdit(line));
-  const meals = line.sources.map((id) => mealTitles[id]).filter(Boolean);
-
   return (
-    <li className="select-none">
-      <SwipeRow label={line.have_it ? "Put back" : "Have it"} onSwipe={() => onMark(line, !line.have_it)}>
-        <button
-          className="flex min-h-12 w-full items-center gap-2 px-4 py-2 text-left"
-          {...press}
-          onClick={() => !press.wasLongPress() && setOpen(!open)}
-        >
-          <span className={`flex-1 ${line.checked ? "text-stone-400 line-through" : ""}`}>
-            {line.item.name}
-            {line.quantity_text && <span className="text-stone-500">, {line.quantity_text}</span>}
-          </span>
-          {!line.item.confirmed && line.item.source === "ai" && (
-            <span className="h-2 w-2 rounded-full bg-amber-500" title="Guessed placement" aria-label="Guessed placement" />
-          )}
-          {line.origin === "staple" && <span className="text-xs text-stone-400">staple</span>}
-          {line.from_last_week && <span className="text-xs text-stone-400">from last week</span>}
-        </button>
-      </SwipeRow>
-      {open && (
-        <div className="space-y-2 px-4 pb-3 text-sm">
-          {meals.length > 0 && <p className="text-stone-600">For: {meals.join(", ")}</p>}
-          <div className="flex flex-wrap gap-2">
-            <button className="btn-secondary text-sm" onClick={() => onMark(line, !line.have_it)}>
-              {line.have_it ? "Put back on the list" : "Have it this week"}
-            </button>
-            <button className="btn-secondary text-sm" onClick={() => onEdit(line)}>
-              Change store or section
-            </button>
-            <button className="btn-secondary text-sm text-red-700" onClick={() => onRemove(line, meals)}>
-              Remove
-            </button>
-          </div>
+    <div className="fixed inset-0 z-30 flex items-end bg-black/70" onClick={onClose}>
+      <div
+        className="w-full rounded-t-[2rem] bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-label={line.item.name}
+      >
+        <h2 className="font-display text-xl font-extrabold">{line.item.name}</h2>
+        {line.quantity_text && <p className="text-sm text-stone-500">{line.quantity_text}</p>}
+        {meals.length > 0 && <p className="mt-2 text-sm text-stone-600">For {meals.join(", ")}</p>}
+        <div className="mt-5 grid gap-2">
+          <button className="btn-primary" onClick={() => onMark(!line.have_it)}>
+            <Icon name={line.have_it ? "repeat" : "check"} size={18} />
+            {line.have_it ? "Put back on the list" : "Have it this week"}
+          </button>
+          <button className="btn-secondary" onClick={onMove}>
+            <Icon name="arrowRight" size={18} />
+            Change store or section
+          </button>
+          <button className="btn-secondary text-red-700" onClick={() => onRemove(meals)}>
+            <Icon name="close" size={18} />
+            Remove
+          </button>
         </div>
-      )}
-    </li>
+      </div>
+    </div>
   );
 }

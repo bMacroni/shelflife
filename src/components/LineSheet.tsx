@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import type { LayoutData } from "@/lib/grouping";
 import { correctPlacement } from "@/app/list/actions";
 
@@ -72,26 +72,31 @@ export function LineSheet({
 
 /** Long-press (about half a second) to open the sheet. A normal tap still works for the row's own action. */
 export function useLongPress(onLongPress: () => void, ms = 500) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let fired = false;
-  let from = { x: 0, y: 0 };
+  // Refs, not plain variables: the long press usually opens a sheet, which re-renders the row
+  // before the finger lifts, and the click that follows must still know it was a long press.
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const fired = useRef(false);
+  const from = useRef({ x: 0, y: 0 });
+  const callback = useRef(onLongPress);
+  callback.current = onLongPress;
   return {
     onPointerDown: (e: React.PointerEvent) => {
-      fired = false;
-      from = { x: e.clientX, y: e.clientY };
-      timer = setTimeout(() => {
-        fired = true;
-        onLongPress();
+      fired.current = false;
+      from.current = { x: e.clientX, y: e.clientY };
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => {
+        fired.current = true;
+        callback.current();
       }, ms);
     },
     // A finger that moves (a swipe or a scroll) isn't a press and hold.
     onPointerMove: (e: React.PointerEvent) => {
-      if (Math.abs(e.clientX - from.x) > 10 || Math.abs(e.clientY - from.y) > 10) clearTimeout(timer);
+      if (Math.abs(e.clientX - from.current.x) > 10 || Math.abs(e.clientY - from.current.y) > 10) clearTimeout(timer.current);
     },
-    onPointerUp: () => clearTimeout(timer),
-    onPointerLeave: () => clearTimeout(timer),
-    onPointerCancel: () => clearTimeout(timer),
+    onPointerUp: () => clearTimeout(timer.current),
+    onPointerLeave: () => clearTimeout(timer.current),
+    onPointerCancel: () => clearTimeout(timer.current),
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
-    wasLongPress: () => fired,
+    wasLongPress: () => fired.current,
   };
 }
