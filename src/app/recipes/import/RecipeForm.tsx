@@ -3,14 +3,27 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { ImportPreview as Preview } from "@/app/api/import/route";
-import { saveRecipe } from "../actions";
+import { saveRecipe, updateRecipe } from "../actions";
+import { stepsToLines } from "@/lib/recipe-text";
 
 export type FormPreview = Omit<Preview, "import_method"> & { import_method: Preview["import_method"] | "manual" };
 
 /** The editable preview shown before saving, for an imported link or pasted text. */
-export function RecipeForm({ preview, planDate, editSteps = false }: { preview: FormPreview; planDate: string; editSteps?: boolean }) {
+export function RecipeForm({
+  preview,
+  planDate,
+  editSteps = false,
+  recipeId,
+}: {
+  preview: FormPreview;
+  planDate: string;
+  editSteps?: boolean;
+  /** Set when changing a saved recipe rather than saving a new one. */
+  recipeId?: string;
+}) {
   return (
-    <form action={saveRecipe} className="space-y-4">
+    <form action={recipeId ? updateRecipe : saveRecipe} className="space-y-4">
+      {recipeId && <input type="hidden" name="recipe_id" value={recipeId} />}
       {preview.image_url && (
         // eslint-disable-next-line @next/next/no-img-element
         <img src={preview.image_url} alt="" className="aspect-[4/3] w-full rounded-2xl object-cover" />
@@ -48,7 +61,8 @@ export function RecipeForm({ preview, planDate, editSteps = false }: { preview: 
           <textarea
             name="steps_text"
             rows={Math.max(4, preview.steps.length + 1)}
-            defaultValue={preview.steps.map((s) => s.text).join("\n")}
+            defaultValue={stepsToLines(preview.steps).join("\n")}
+            placeholder="Optional"
             className="input mt-1 text-sm"
           />
         </label>
@@ -74,7 +88,7 @@ export function RecipeForm({ preview, planDate, editSteps = false }: { preview: 
       )}
       <div className="flex gap-2">
         <SaveButton planDate={planDate} />
-        <Link href="/recipes" className="btn-secondary">
+        <Link href={recipeId ? `/recipes/${recipeId}` : "/recipes"} className="btn-secondary">
           Cancel
         </Link>
       </div>

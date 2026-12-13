@@ -18,6 +18,10 @@ export default async function RecipesPage({ searchParams }: { searchParams: Prom
         <Link href="/recipes/import?mode=paste" className="text-brand underline">
           No link, or the site won&apos;t share? Paste the recipe text
         </Link>
+        {" · "}
+        <Link href="/recipes/new" className="text-brand underline">
+          Add one by hand
+        </Link>
       </p>
       <p className="-mt-2 mb-4 text-sm text-stone-500">
         Faster: on a recipe page in your browser, tap <strong>Share</strong> and pick <strong>Shelf Life</strong>.
