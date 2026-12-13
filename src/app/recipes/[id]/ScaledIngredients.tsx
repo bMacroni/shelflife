@@ -9,8 +9,17 @@ const MULTIPLIERS = [0.5, 1, 2, 3];
  * The ingredient list with a servings control, so the recipe can be read for more or fewer people.
  * This only changes what's shown. The amount bought for a day is set on that day in the Week tab.
  */
-export function ScaledIngredients({ lines, makes }: { lines: { id: string; text: string }[]; makes: number | null }) {
-  const [servings, setServings] = useState(makes ?? 0);
+export function ScaledIngredients({
+  lines,
+  makes,
+  initialServings,
+}: {
+  lines: { id: string; text: string }[];
+  makes: number | null;
+  /** Start from this many servings (a planned day's own number) instead of what the recipe makes. */
+  initialServings?: number;
+}) {
+  const [servings, setServings] = useState((makes && initialServings) || makes || 0);
   const [multiplier, setMultiplier] = useState(1);
   const factor = makes ? servings / makes : multiplier;
 

@@ -8,8 +8,16 @@ import { addDays, DAY_NAMES, formatShortDate, todayIn, weekDates, weekStart } fr
 import { addToDay, deleteRecipe, toggleFavorite } from "../actions";
 import { ScaledIngredients } from "./ScaledIngredients";
 
-export default async function RecipeDetail({ params }: { params: Promise<{ id: string }> }) {
+export default async function RecipeDetail({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ servings?: string }>;
+}) {
   const { id } = await params;
+  // Opened from a planned day: show the amounts for the servings set on that day.
+  const planned = Math.round(Number((await searchParams).servings));
   const { household } = await requireHousehold();
   const recipe = await getRecipe(household.id, id);
   if (!recipe) notFound();
@@ -70,7 +78,11 @@ export default async function RecipeDetail({ params }: { params: Promise<{ id: s
           <p className="mb-6 text-stone-500">No ingredients saved. Tap Edit to add them, or open the source to check them.</p>
         </>
       ) : (
-        <ScaledIngredients lines={ingredients.map((i) => ({ id: i.id, text: i.original_text }))} makes={recipe.servings} />
+        <ScaledIngredients
+          lines={ingredients.map((i) => ({ id: i.id, text: i.original_text }))}
+          makes={recipe.servings}
+          initialServings={Number.isFinite(planned) && planned >= 1 && planned <= 100 ? planned : undefined}
+        />
       )}
 
       {recipe.steps.length > 0 && (

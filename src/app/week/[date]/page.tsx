@@ -44,18 +44,24 @@ export default async function DayPage({
       }
     >
       {current && (
-        <div className="card mb-4 flex items-center justify-between p-4">
-          {meal?.recipe_id ? (
-            <Link href={`/recipes/${meal.recipe_id}`} className="font-medium underline decoration-stone-300">
-              {current}
-            </Link>
-          ) : (
+        <div className="card mb-4 p-4">
+          <div className="flex items-center justify-between gap-3">
             <p className="font-medium">{current}</p>
+            <form action={clearMeal}>
+              <input type="hidden" name="date" value={date} />
+              <button className="text-sm text-red-700">Clear</button>
+            </form>
+          </div>
+          {meal?.recipe_id && (
+            // Opens the recipe to cook from, with the ingredients already scaled to this day's servings.
+            <Link
+              href={`/recipes/${meal.recipe_id}${meal.servings && meal.servings !== meal.makes ? `?servings=${meal.servings}` : ""}`}
+              className="btn-primary mt-3 w-full"
+            >
+              <Icon name="pot" size={20} />
+              Open recipe to cook
+            </Link>
           )}
-          <form action={clearMeal}>
-            <input type="hidden" name="date" value={date} />
-            <button className="text-sm text-red-700">Clear</button>
-          </form>
         </div>
       )}
 
