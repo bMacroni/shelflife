@@ -4,7 +4,7 @@ import { Page } from "@/components/TabBar";
 import { query, queryOne } from "@/lib/db";
 import { requireHousehold } from "@/lib/household";
 import { DAY_NAMES, dayOfWeek, formatShortDate, isValidDate, weekDates, weekStart } from "@/lib/week";
-import { clearMeal, moveMealForm, pickRecipe, setFreeText } from "../actions";
+import { clearMeal, moveMealForm, pickRecipe, setFreeText, setServingsForm } from "../actions";
 
 export default async function DayPage({
   params,
@@ -18,8 +18,9 @@ export default async function DayPage({
   if (!isValidDate(date)) notFound();
   const { household } = await requireHousehold();
   const [meal, recipes] = await Promise.all([
-    queryOne<{ free_text: string | null; title: string | null }>(
-      `select m.free_text, r.title from planned_meal m left join recipe r on r.id = m.recipe_id
+    queryOne<{ free_text: string | null; title: string | null; recipe_id: string | null; servings: number | null; makes: number | null }>(
+      `select m.free_text, r.title, r.id as recipe_id, m.servings, r.servings as makes
+       from planned_meal m left join recipe r on r.id = m.recipe_id
        where m.household_id = $1 and m.date = $2`,
       [household.id, date],
     ),
@@ -43,12 +44,61 @@ export default async function DayPage({
     >
       {current && (
         <div className="card mb-4 flex items-center justify-between p-4">
-          <p className="font-medium">{current}</p>
+          {meal?.recipe_id ? (
+            <Link href={`/recipes/${meal.recipe_id}`} className="font-medium underline decoration-stone-300">
+              {current}
+            </Link>
+          ) : (
+            <p className="font-medium">{current}</p>
+          )}
           <form action={clearMeal}>
             <input type="hidden" name="date" value={date} />
             <button className="text-sm text-red-700">Clear</button>
           </form>
         </div>
+      )}
+
+      {meal?.recipe_id && (
+        <section className="mb-6">
+          <h2 className="mb-1 font-semibold">Servings</h2>
+          {meal.makes ? (
+            <>
+              <p className="mb-2 text-sm text-stone-500">
+                The recipe makes {meal.makes}. The grocery list buys for the number you set here.
+              </p>
+              <form action={setServingsForm} className="flex items-center gap-2">
+                <input type="hidden" name="date" value={date} />
+                {(() => {
+                  const n = meal.servings ?? meal.makes;
+                  return (
+                    <>
+                      <button name="servings" value={Math.max(1, n - 1)} className="btn-secondary w-12" aria-label="Fewer servings">
+                        −
+                      </button>
+                      <span className="w-20 text-center text-lg font-semibold">{n}</span>
+                      <button name="servings" value={n + 1} className="btn-secondary w-12" aria-label="More servings">
+                        +
+                      </button>
+                      {meal.servings && meal.servings !== meal.makes && (
+                        <button name="reset" value="1" className="ml-2 text-sm text-brand underline">
+                          Back to {meal.makes}
+                        </button>
+                      )}
+                    </>
+                  );
+                })()}
+              </form>
+            </>
+          ) : (
+            <p className="text-sm text-stone-500">
+              To scale this meal, add how many it serves on the{" "}
+              <Link href={`/recipes/${meal.recipe_id}/edit`} className="text-brand underline">
+                recipe
+              </Link>
+              .
+            </p>
+          )}
+        </section>
       )}
 
       {current && (

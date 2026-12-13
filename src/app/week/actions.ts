@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireHousehold } from "@/lib/household";
-import { clearMeal as clearMealRow, copyWeek, moveMeal, setMeal } from "@/lib/plan";
+import { clearMeal as clearMealRow, copyWeek, moveMeal, setMeal, setServings } from "@/lib/plan";
 import { addDays, isValidDate, weekStart } from "@/lib/week";
 
 async function save(date: string, values: { recipe_id: string | null; free_text: string | null }) {
@@ -60,4 +60,17 @@ export async function copyLastWeek(formData: FormData) {
   revalidatePath("/week");
   revalidatePath("/list");
   redirect(`/week?start=${start}&copied=${copied}`);
+}
+
+/** Set how many servings a day's recipe should make. "reset" goes back to what the recipe makes. */
+export async function setServingsForm(formData: FormData) {
+  const date = String(formData.get("date"));
+  if (!isValidDate(date)) throw new Error("Bad date");
+  const n = Math.round(Number(formData.get("servings")));
+  const servings = formData.get("reset") || !Number.isFinite(n) || n < 1 ? null : Math.min(n, 100);
+  const { household } = await requireHousehold();
+  await setServings(household.id, date, servings);
+  revalidatePath("/week");
+  revalidatePath(`/week/${date}`);
+  revalidatePath("/list");
 }

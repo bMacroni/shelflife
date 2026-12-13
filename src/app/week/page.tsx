@@ -24,7 +24,14 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
       day: DAY_NAMES[i].slice(0, 3),
       shortDate: formatShortDate(date),
       isToday: date === today,
-      meal: meal ? { title: meal.recipe?.title ?? meal.free_text ?? "", image: meal.recipe?.image_url ?? null } : null,
+      meal: meal
+        ? {
+            title: meal.recipe?.title ?? meal.free_text ?? "",
+            image: meal.recipe?.image_url ?? null,
+            // Only worth showing when the day makes a different amount than the recipe.
+            servings: meal.recipe && meal.servings && meal.servings !== meal.recipe.servings ? meal.servings : null,
+          }
+        : null,
     };
   });
   // Last week's meals that would land on a day that's still empty.

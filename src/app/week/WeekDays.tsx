@@ -11,7 +11,7 @@ export type DayRow = {
   day: string; // "Sun"
   shortDate: string; // "Dec 13"
   isToday: boolean;
-  meal: { title: string; image: string | null } | null;
+  meal: { title: string; image: string | null; servings?: number | null } | null;
 };
 
 /** The week's seven days. Drag a meal by its handle onto another day to move it; a planned day swaps. */
@@ -67,7 +67,9 @@ export function WeekDays({ days: initial }: { days: DayRow[] }) {
                     // eslint-disable-next-line @next/next/no-img-element
                     <img src={d.meal.image} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />
                   )}
-                  <p className={`flex-1 ${d.meal ? "font-medium" : "text-stone-400"}`}>{d.meal?.title ?? "Tap to plan dinner"}</p>
+                  <p className={`flex-1 ${d.meal ? "font-medium" : "text-stone-400"}`}>{d.meal?.title ?? "Tap to plan dinner"}
+                    {d.meal?.servings && <span className="ml-1 text-sm font-normal text-stone-500">· for {d.meal.servings}</span>}
+                  </p>
                 </Link>
                 {d.meal && (
                   <button
