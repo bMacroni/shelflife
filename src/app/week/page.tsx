@@ -42,7 +42,7 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
     <Page title="Week">
       <LiveRefresh scope="plan" />
       <div className="mb-4 flex items-center justify-between gap-3">
-        <p className="text-lg font-semibold">{formatWeekRange(start)}</p>
+        <p className="font-display text-lg font-extrabold uppercase">{formatWeekRange(start)}</p>
         <div className="flex gap-2">
           <Link
             href={`/week?start=${addDays(start, -7)}`}

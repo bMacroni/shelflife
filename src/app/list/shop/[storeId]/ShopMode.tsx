@@ -10,6 +10,11 @@ import type { ListLine } from "@/lib/list";
 import { applyPending, enqueue, linesKey, parseQueue, queueKey, settle, type Queue } from "@/lib/offline-queue";
 import { fetchLines, moveToStore } from "../../actions";
 
+
+// Same colors as the List tab's store banners and section chips.
+const STORE_TONES = ["bg-brand text-night", "bg-coral text-night", "bg-day-tue text-white", "bg-lilac text-night"];
+const SECTION_TONES = ["bg-pink", "bg-amber", "bg-lilac", "bg-coral", "bg-day-sat", "bg-brand"];
+
 /** Full-screen shopping for one store: its items by section in walking order, then the "Either" items. */
 export function ShopMode({
   storeId,
@@ -159,35 +164,42 @@ export function ShopMode({
     <main className="mx-auto max-w-xl px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-10">
       {/* The other shopper's check-offs show up within a few seconds. */}
       <LiveRefresh scope="list" id={listId} every={3000} onChange={reload} />
-      <header className="mb-4 flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">{store.name}</h1>
-          <p className="text-sm text-stone-500">{remaining === 0 ? "All done here" : `${remaining} left`}</p>
-        </div>
-        <div className="flex gap-2">
-          {otherStore && (
-            <Link href={`/list/shop/${otherStore.id}?week=${week}`} className="btn-secondary text-sm">
-              {otherStore.name}
-            </Link>
-          )}
-          <Link href={`/list?week=${week}`} className="btn-secondary text-sm">
+      <header className={`mb-5 rounded-[2rem] p-5 ${STORE_TONES[Math.max(0, layout.stores.findIndex((x) => x.id === store.id)) % STORE_TONES.length]}`}>
+        <div className="mb-6 flex items-center justify-between gap-2">
+          <Link
+            href={`/list?week=${week}`}
+            className="flex items-center gap-1.5 rounded-full bg-night px-4 py-2.5 text-sm font-bold text-ink"
+          >
+            <Icon name="check" size={18} />
             Done
           </Link>
+          {otherStore && (
+            <Link
+              href={`/list/shop/${otherStore.id}?week=${week}`}
+              className="flex items-center gap-1.5 rounded-full border-2 border-current px-4 py-2 text-sm font-bold"
+            >
+              {otherStore.name}
+              <Icon name="arrowRight" size={16} />
+            </Link>
+          )}
         </div>
+        <p className="text-xs font-bold uppercase tracking-wide opacity-75">Shopping</p>
+        <h1 className="font-display text-4xl font-extrabold uppercase leading-none">{store.name}</h1>
+        <p className="mt-2 font-display text-lg font-extrabold">{remaining === 0 ? "All done here" : `${remaining} left`}</p>
       </header>
 
       {offline && (
-        <p className="mb-4 rounded-xl bg-stone-100 p-3 text-sm text-stone-700" role="status">
+        <p className="mb-4 rounded-2xl bg-stone-100 p-4 text-sm text-stone-700" role="status">
           No signal right now.{" "}
           {queue.length > 0
             ? `${queue.length} check-off${queue.length === 1 ? " is" : "s are"} saved on this phone and will sync when the signal's back.`
             : "Keep checking items off; they'll sync when the signal's back."}
         </p>
       )}
-      {notice && <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">{notice}</p>}
+      {notice && <p className="mb-4 rounded-2xl bg-amber-50 p-4 text-sm text-amber-800">{notice}</p>}
 
       {unsorted.length > 0 && (
-        <p className="mb-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-800">
+        <p className="mb-4 rounded-2xl bg-amber-50 p-4 text-sm text-amber-800">
           {unsorted.length} item{unsorted.length === 1 ? " isn't" : "s aren't"} placed yet. Open the List tab to sort them.
         </p>
       )}
@@ -195,11 +207,17 @@ export function ShopMode({
       {groups.map(({ store: s, sections }) =>
         sections.length === 0 ? null : (
           <section key={s.id} className="mb-6">
-            {s.is_either && <h2 className="mb-2 text-lg font-bold">Either store</h2>}
+            {s.is_either && <h2 className="mb-3 font-display text-xl font-extrabold uppercase">Either store</h2>}
             {sections.map(({ section, lines: sectionLines }) => (
               <div key={section.id} className="mb-4">
-                <h3 className="mb-1 text-sm font-semibold uppercase tracking-wide text-stone-500">{section.name}</h3>
-                <ul className="card divide-y divide-stone-100">
+                <h3
+                  className={`mb-2 inline-flex rounded-full px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-night ${
+                    SECTION_TONES[Math.max(0, layout.sections.findIndex((x) => x.id === section.id)) % SECTION_TONES.length]
+                  }`}
+                >
+                  {section.name}
+                </h3>
+                <ul className="grid gap-2">
                   {sectionLines.map((line) => (
                     <ShopRow
                       key={line.id}
@@ -246,7 +264,7 @@ function ShopRow({
 }) {
   const press = useLongPress(onEdit);
   return (
-    <li className="flex select-none items-center">
+    <li className={`flex select-none items-center rounded-2xl ${line.checked ? "bg-night border-2 border-stone-200" : "bg-surface"}`}>
       <button
         className="flex min-h-16 flex-1 items-center gap-4 px-4 py-3 text-left"
         {...press}
@@ -254,20 +272,24 @@ function ShopRow({
         aria-pressed={line.checked}
       >
         <span
-          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 text-xl ${
+          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full border-2 ${
             line.checked ? "border-brand bg-brand text-night" : "border-stone-400"
           }`}
           aria-hidden
         >
           {line.checked && <Icon name="check" size={22} />}
         </span>
-        <span className={`text-lg ${line.checked ? "text-stone-400 line-through" : ""}`}>
+        <span className={`text-lg font-bold leading-tight ${line.checked ? "font-normal text-stone-400 line-through" : ""}`}>
           {line.item.name}
           {line.quantity_text && <span className="text-stone-500">, {line.quantity_text}</span>}
         </span>
       </button>
       {otherStoreName && !line.checked && (
-        <button className="px-3 py-3 text-xs text-stone-500" onClick={onMove} aria-label={`Move to ${otherStoreName}`}>
+        <button
+          className="mr-2 rounded-full border-2 border-stone-300 px-3 py-2 text-xs font-semibold text-stone-500"
+          onClick={onMove}
+          aria-label={`Move to ${otherStoreName}`}
+        >
           <span className="flex items-center gap-1">Out? <Icon name="arrowRight" size={14} /> {otherStoreName}</span>
         </button>
       )}

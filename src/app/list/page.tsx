@@ -25,33 +25,37 @@ export default async function ListPage({ searchParams }: { searchParams: Promise
   ]);
   const lines = allLines.map((l) => ({ ...l, from_last_week: l.origin === "one_off" && carried.has(l.item_id) }));
   const mealTitles = Object.fromEntries(meals.map((m) => [m.id, m.recipe?.title ?? m.free_text ?? ""]));
-  const shopStores = layout.stores.filter((s) => !s.is_either);
 
   return (
     <Page title="List" tone="pink">
       <LiveRefresh scope="list" id={list.id} />
-      <div className="mb-3 flex items-center justify-between">
-        <Link href={`/list?week=${addDays(week, -7)}`} className="btn-secondary px-3" aria-label="Previous week">
-          <Icon name="chevronLeft" />
-        </Link>
-        <p className="font-medium">{formatWeekRange(week)}</p>
-        <Link href={`/list?week=${addDays(week, 7)}`} className="btn-secondary px-3" aria-label="Next week">
-          <Icon name="chevronRight" />
-        </Link>
-      </div>
-      <div className="mb-4 grid grid-cols-2 gap-2">
-        {shopStores.map((s) => (
-          <Link key={s.id} href={`/list/shop/${s.id}?week=${week}`} className="btn-primary">
-            Shop {s.name}
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <p className="font-display text-lg font-extrabold uppercase">{formatWeekRange(week)}</p>
+        <div className="flex gap-2">
+          <Link
+            href={`/list?week=${addDays(week, -7)}`}
+            className="flex h-12 w-12 items-center justify-center rounded-full border-2 border-stone-300"
+            aria-label="Previous week"
+          >
+            <Icon name="chevronLeft" />
           </Link>
-        ))}
+          <Link
+            href={`/list?week=${addDays(week, 7)}`}
+            className="flex h-12 w-12 items-center justify-center rounded-full bg-ink text-night"
+            aria-label="Next week"
+          >
+            <Icon name="chevronRight" />
+          </Link>
+        </div>
       </div>
-      <form action={addOneOff} className="mb-5 flex gap-2">
+      <form action={addOneOff} className="mb-6 flex gap-2">
         <input type="hidden" name="week" value={week} />
-        <input name="text" placeholder="Add an item for this week" className="input" required />
-        <button className="btn-secondary">Add</button>
+        <input name="text" placeholder="Add an item for this week" aria-label="Add an item for this week" className="input" required />
+        <button className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-pink text-night" aria-label="Add">
+          <Icon name="plus" size={24} />
+        </button>
       </form>
-      <ListView lines={lines} layout={layout} mealTitles={mealTitles} />
+      <ListView lines={lines} layout={layout} mealTitles={mealTitles} week={week} />
     </Page>
   );
 }
