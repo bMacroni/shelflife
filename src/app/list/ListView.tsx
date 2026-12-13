@@ -160,6 +160,7 @@ function Row({
             <span className="h-2 w-2 rounded-full bg-amber-500" title="Guessed placement" aria-label="Guessed placement" />
           )}
           {line.origin === "staple" && <span className="text-xs text-stone-400">staple</span>}
+          {line.from_last_week && <span className="text-xs text-stone-400">from last week</span>}
         </button>
       </SwipeRow>
       {open && (
