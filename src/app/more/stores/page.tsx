@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Page } from "@/components/TabBar";
 import { sectionsInOrder } from "@/lib/grouping";
 import { loadLayout, requireHousehold } from "@/lib/household";
+import { AddStore } from "./AddStore";
 import { StoreOrder } from "./StoreOrder";
 
 export default async function StoresPage({ searchParams }: { searchParams: Promise<{ store?: string }> }) {
@@ -14,17 +15,23 @@ export default async function StoresPage({ searchParams }: { searchParams: Promi
 
   return (
     <Page
-      title="Store order"
+      title="Stores"
+      tone="lilac"
       action={
         <Link href="/more" className="text-brand">
           Done
         </Link>
       }
     >
+      <AddStore />
       <p className="mb-4 text-sm text-stone-500">
         Put each store&apos;s sections in the order you walk them. Shop mode lists items in this order.
       </p>
-      <StoreOrder stores={stores} initialStoreId={stores.some((s) => s.id === store) ? store! : stores[0]?.id} />
+      <StoreOrder
+        key={stores.map((s) => s.id).join()}
+        stores={stores}
+        initialStoreId={stores.some((s) => s.id === store) ? store! : stores[0]?.id}
+      />
     </Page>
   );
 }

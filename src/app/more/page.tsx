@@ -14,8 +14,8 @@ export default function MorePage() {
         </li>
         <li>
           <Link href="/more/stores" className="block px-4 py-4 font-medium">
-            Store order
-            <span className="block text-sm font-normal text-stone-500">Put each store&apos;s sections in the order you walk them</span>
+            Stores
+            <span className="block text-sm font-normal text-stone-500">Add a store, and put its sections in the order you walk them</span>
           </Link>
         </li>
         <li>

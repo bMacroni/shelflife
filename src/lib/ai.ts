@@ -69,14 +69,15 @@ ${pageText}
   }
 }
 
-/** Guess a section (and Aldi, Trader Joe's or Either) for grocery items the app hasn't seen. */
+/** Guess a section (and one of the household's stores, or Either) for grocery items the app hasn't seen. */
 export async function guessPlacements(
   names: string[],
   sections: string[],
   stores: string[],
 ): Promise<Record<string, { section: string; store: string }>> {
   if (names.length === 0 || !aiEnabled()) return {};
-  const prompt = `Place each grocery item in one store section for a US family that shops at Aldi and Trader Joe's.
+  const shops = stores.filter((s) => s !== "Either");
+  const prompt = `Place each grocery item in one store section for a US family that shops at ${shops.length ? shops.join(", ") : "a grocery store"}.
 Sections: ${JSON.stringify(sections)}
 Stores: ${JSON.stringify(stores)} (use "Either" unless the item is clearly only at one store)
 Items: ${JSON.stringify(names)}
