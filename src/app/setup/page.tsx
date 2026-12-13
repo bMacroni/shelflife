@@ -1,3 +1,4 @@
+import { checkDatabase } from "@/lib/db-check";
 import { householdCount } from "@/lib/household";
 import { setUp } from "../auth-actions";
 
@@ -5,6 +6,16 @@ export const dynamic = "force-dynamic";
 
 export default async function SetupPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { error } = await searchParams;
+  const problem = await checkDatabase();
+  if (problem) {
+    return (
+      <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6">
+        <h1 className="text-2xl font-bold">Shelf Life isn&apos;t ready yet</h1>
+        <p className="mt-4 font-medium">{problem.title}</p>
+        <p className="mt-2 text-stone-600">{problem.fix}</p>
+      </main>
+    );
+  }
   const open = process.env.ALLOW_NEW_HOUSEHOLDS === "true" || (await householdCount()) === 0;
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center px-6">
