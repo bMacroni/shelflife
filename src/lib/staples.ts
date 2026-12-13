@@ -26,12 +26,26 @@ export async function upsertStaple(
   quantity: number | null,
   unit: string | null,
   startWeek: string,
+  everyNWeeks = 1,
 ) {
   await query(
-    `insert into staple (household_id, item_id, quantity, unit, active, start_week) values ($1, $2, $3, $4, true, $5)
-     on conflict (household_id, item_id) do update set quantity = excluded.quantity, unit = excluded.unit, active = true`,
-    [householdId, itemId, quantity, unit, startWeek],
+    `insert into staple (household_id, item_id, quantity, unit, active, start_week, every_n_weeks)
+     values ($1, $2, $3, $4, true, $5, $6)
+     on conflict (household_id, item_id) do update
+       set quantity = excluded.quantity, unit = excluded.unit, active = true,
+           every_n_weeks = excluded.every_n_weeks, start_week = excluded.start_week`,
+    [householdId, itemId, quantity, unit, startWeek, everyNWeeks],
   );
+}
+
+/** Every week, or every other week starting from a given list week. */
+export async function setStapleFrequency(householdId: string, id: string, everyNWeeks: number, startWeek: string) {
+  await query("update staple set every_n_weeks = $3, start_week = $4 where id = $1 and household_id = $2", [
+    id,
+    householdId,
+    everyNWeeks,
+    startWeek,
+  ]);
 }
 
 export async function setStapleActive(householdId: string, id: string, active: boolean) {
