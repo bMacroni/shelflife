@@ -22,12 +22,12 @@ export function LineSheet({
   const [pending, start] = useTransition();
 
   return (
-    <div className="fixed inset-0 z-30 flex items-end bg-black/40" onClick={onClose}>
+    <div className="fixed inset-0 z-30 flex items-end bg-black/70" onClick={onClose}>
       <div
-        className="w-full rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
+        className="w-full rounded-t-[2rem] bg-surface p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]"
         onClick={(e) => e.stopPropagation()}
       >
-        <h2 className="mb-1 text-lg font-semibold">Where do you buy {line.item.name}?</h2>
+        <h2 className="mb-1 font-display text-lg font-extrabold">Where do you buy {line.item.name}?</h2>
         <p className="mb-4 text-sm text-stone-500">Shelf Life will remember this for every future list.</p>
         <div className="mb-3 flex flex-wrap gap-2">
           {layout.stores.map((s) => (

@@ -14,7 +14,7 @@ export function CopyLink({ url }: { url: string }) {
   }
   return (
     <div className="space-y-2">
-      <p className="break-all rounded-xl bg-white p-3 text-sm">{url}</p>
+      <p className="break-all rounded-2xl bg-surface p-3 text-sm">{url}</p>
       <button className="btn-primary w-full" onClick={share}>
         {copied ? "Copied" : "Share invite link"}
       </button>

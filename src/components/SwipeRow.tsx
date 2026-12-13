@@ -29,15 +29,15 @@ export function SwipeRow({ label, onSwipe, children }: { label: string; onSwipe:
   return (
     <div className="relative overflow-hidden">
       <div
-        className={`absolute inset-0 flex items-center justify-end px-5 text-sm font-semibold text-white ${
-          ready ? "bg-brand" : "bg-stone-400"
+        className={`absolute inset-0 flex items-center justify-end px-5 text-sm font-bold ${
+          ready ? "bg-brand text-night" : "bg-stone-300 text-ink"
         }`}
         aria-hidden
       >
         {label}
       </div>
       <div
-        className="relative bg-white"
+        className="relative bg-surface"
         style={{ transform: `translateX(${dx}px)`, transition: moving ? "none" : "transform 150ms", touchAction: "pan-y" }}
         onPointerDown={(e) => {
           justSwiped.current = false;

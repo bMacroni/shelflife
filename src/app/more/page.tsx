@@ -4,7 +4,7 @@ import { signOut } from "../auth-actions";
 
 export default function MorePage() {
   return (
-    <Page title="More">
+    <Page title="More" tone="lilac">
       <ul className="card divide-y divide-stone-100">
         <li>
           <Link href="/more/staples" className="block px-4 py-4 font-medium">

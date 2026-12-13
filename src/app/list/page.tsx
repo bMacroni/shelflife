@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { Page } from "@/components/TabBar";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { loadLayout, requireHousehold } from "@/lib/household";
@@ -27,15 +28,15 @@ export default async function ListPage({ searchParams }: { searchParams: Promise
   const shopStores = layout.stores.filter((s) => !s.is_either);
 
   return (
-    <Page title="List">
+    <Page title="List" tone="pink">
       <LiveRefresh scope="list" id={list.id} />
       <div className="mb-3 flex items-center justify-between">
         <Link href={`/list?week=${addDays(week, -7)}`} className="btn-secondary px-3" aria-label="Previous week">
-          ←
+          <Icon name="chevronLeft" />
         </Link>
         <p className="font-medium">{formatWeekRange(week)}</p>
         <Link href={`/list?week=${addDays(week, 7)}`} className="btn-secondary px-3" aria-label="Next week">
-          →
+          <Icon name="chevronRight" />
         </Link>
       </div>
       <div className="mb-4 grid grid-cols-2 gap-2">

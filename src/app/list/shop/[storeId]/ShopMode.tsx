@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LineSheet, useLongPress } from "@/components/LineSheet";
 import { LiveRefresh } from "@/components/LiveRefresh";
@@ -254,11 +255,11 @@ function ShopRow({
       >
         <span
           className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 text-xl ${
-            line.checked ? "border-brand bg-brand text-white" : "border-stone-400"
+            line.checked ? "border-brand bg-brand text-night" : "border-stone-400"
           }`}
           aria-hidden
         >
-          {line.checked ? "✓" : ""}
+          {line.checked && <Icon name="check" size={22} />}
         </span>
         <span className={`text-lg ${line.checked ? "text-stone-400 line-through" : ""}`}>
           {line.item.name}
@@ -267,7 +268,7 @@ function ShopRow({
       </button>
       {otherStoreName && !line.checked && (
         <button className="px-3 py-3 text-xs text-stone-500" onClick={onMove} aria-label={`Move to ${otherStoreName}`}>
-          Out? → {otherStoreName}
+          <span className="flex items-center gap-1">Out? <Icon name="arrowRight" size={14} /> {otherStoreName}</span>
         </button>
       )}
     </li>

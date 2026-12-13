@@ -5,7 +5,7 @@ import { RecipeForm } from "../import/RecipeForm";
 export default async function NewRecipePage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
   const { date } = await searchParams;
   return (
-    <Page title="Add a recipe">
+    <Page title="Add a recipe" tone="coral">
       <RecipeForm
         planDate={date ?? ""}
         editSteps

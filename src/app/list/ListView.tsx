@@ -121,12 +121,12 @@ export function ListView({
       {editing && <LineSheet line={editing} layout={layout} onClose={() => setEditing(null)} />}
       {(undo || error) && (
         <div className="fixed inset-x-0 bottom-20 z-20 mx-auto flex max-w-xl px-4" role="status">
-          <div className="flex w-full items-center justify-between gap-3 rounded-xl bg-ink px-4 py-3 text-sm text-white shadow-lg">
+          <div className="flex w-full items-center justify-between gap-3 rounded-full bg-ink px-5 py-3 text-sm font-semibold text-night shadow-lg">
             <span>
               {error ?? (undo!.haveIt ? `${undo!.line.item.name}: have it this week` : `${undo!.line.item.name} is back on the list`)}
             </span>
             {!error && (
-              <button className="font-semibold text-brand-light underline" onClick={() => mark(undo!.line, !undo!.haveIt, false)}>
+              <button className="font-bold text-night underline" onClick={() => mark(undo!.line, !undo!.haveIt, false)}>
                 Undo
               </button>
             )}

@@ -1,31 +1,84 @@
 @import "tailwindcss";
 
+/*
+ * Night Market: a black ground with loud color blocks.
+ * The stone scale runs dark to light here (50 is the page, 900 the brightest text), so
+ * the screens' muted greys still read as muted on black.
+ */
 @theme {
-  --color-brand: #2f6f4e;
-  --color-brand-light: #e8f2ec;
-  --color-ink: #1f2933;
+  --font-sans: var(--font-inter-tight), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-unbounded), var(--font-inter-tight), ui-sans-serif, sans-serif;
+
+  --color-brand: #d4ff3a;
+  --color-brand-light: #26300c;
+  --color-ink: #f4f4f0;
+  --color-night: #0d0d0f;
+  --color-surface: #1d1d22;
+
+  /* One color per day of the week, Sunday first. */
+  --color-day-sun: #d4ff3a;
+  --color-day-mon: #ff6b4a;
+  --color-day-tue: #3d5afe;
+  --color-day-wed: #ff8ad8;
+  --color-day-thu: #ffb020;
+  --color-day-fri: #b8a6ff;
+  --color-day-sat: #4dd8c8;
+
+  --color-coral: #ff6b4a;
+  --color-pink: #ff8ad8;
+  --color-amber: #ffb020;
+  --color-lilac: #b8a6ff;
+
+  --color-stone-50: #0d0d0f;
+  --color-stone-100: #26262c;
+  --color-stone-200: #2e2e35;
+  --color-stone-300: #3a3a42;
+  --color-stone-400: #8e8e98;
+  --color-stone-500: #b4b4bc;
+  --color-stone-600: #c8c8d0;
+  --color-stone-700: #dcdce2;
+  --color-stone-800: #ececf0;
+  --color-stone-900: #f4f4f0;
+
+  --color-red-50: #3a1513;
+  --color-red-700: #ff8a7a;
+  --color-red-800: #ffb0a5;
+  --color-amber-50: #33270b;
+  --color-amber-500: #ffb020;
+  --color-amber-700: #ffc45a;
+  --color-amber-800: #ffd27a;
 }
 
 html {
   -webkit-tap-highlight-color: transparent;
+  color-scheme: dark;
 }
 
 body {
-  @apply bg-stone-50 text-ink antialiased;
+  @apply bg-night text-ink antialiased font-sans;
 }
 
+@utility font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
 @utility btn {
-  @apply inline-flex items-center justify-center rounded-xl px-4 py-3 font-medium min-h-12;
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 font-semibold min-h-12;
 }
 @utility btn-primary {
-  @apply btn bg-brand text-white active:opacity-80 disabled:opacity-50;
+  @apply btn bg-brand text-night active:opacity-80 disabled:opacity-50;
 }
 @utility btn-secondary {
-  @apply btn bg-white border border-stone-300 text-ink active:bg-stone-100;
+  @apply btn bg-surface border-2 border-stone-300 text-ink active:bg-stone-100;
 }
 @utility input {
-  @apply w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-base outline-none focus:border-brand;
+  @apply w-full rounded-full border-2 border-stone-300 bg-[#141418] px-5 py-3 text-base text-ink outline-none placeholder:text-stone-400 focus:border-brand;
 }
 @utility card {
-  @apply rounded-2xl bg-white border border-stone-200;
+  @apply rounded-3xl bg-surface;
+}
+
+/* A pill shape suits one-line boxes; a multi-line box keeps softer corners. */
+textarea.input {
+  border-radius: 1.25rem;
 }

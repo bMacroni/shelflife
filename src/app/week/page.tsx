@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { Page } from "@/components/TabBar";
 import { LiveRefresh } from "@/components/LiveRefresh";
 import { copyLastWeek } from "./actions";
@@ -42,11 +43,11 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
       <LiveRefresh scope="plan" />
       <div className="mb-3 flex items-center justify-between">
         <Link href={`/week?start=${addDays(start, -7)}`} className="btn-secondary px-3" aria-label="Previous week">
-          ←
+          <Icon name="chevronLeft" />
         </Link>
         <p className="font-medium">{formatWeekRange(start)}</p>
         <Link href={`/week?start=${addDays(start, 7)}`} className="btn-secondary px-3" aria-label="Next week">
-          →
+          <Icon name="chevronRight" />
         </Link>
       </div>
       {copied !== undefined && (
