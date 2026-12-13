@@ -15,16 +15,17 @@ export default async function RecipesPage({ searchParams }: { searchParams: Prom
         <input name="url" type="url" required placeholder="Paste a recipe link" className="input" />
         <button className="btn-primary">Import</button>
       </form>
-      <p className="-mt-2 mb-4 text-sm">
-        <Link href="/recipes/import?mode=paste" className="text-brand underline">
-          No link, or the site won&apos;t share? Paste the recipe text
+      <div className="mb-4 grid grid-cols-2 gap-2">
+        <Link href="/recipes/import?mode=paste" className="btn-secondary text-sm">
+          <Icon name="copy" size={18} />
+          Paste recipe text
         </Link>
-        {" · "}
-        <Link href="/recipes/new" className="text-brand underline">
-          Add one by hand
+        <Link href="/recipes/new" className="btn-secondary text-sm">
+          <Icon name="plus" size={18} />
+          Add by hand
         </Link>
-      </p>
-      <p className="-mt-2 mb-4 text-sm text-stone-500">
+      </div>
+      <p className="mb-4 text-sm text-stone-500">
         Faster: on a recipe page in your browser, tap <strong>Share</strong> and pick <strong>Shelf Life</strong>.
       </p>
       <form className="mb-4 flex gap-2">
