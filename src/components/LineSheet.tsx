@@ -71,13 +71,19 @@ export function LineSheet({
 export function useLongPress(onLongPress: () => void, ms = 500) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let fired = false;
+  let from = { x: 0, y: 0 };
   return {
-    onPointerDown: () => {
+    onPointerDown: (e: React.PointerEvent) => {
       fired = false;
+      from = { x: e.clientX, y: e.clientY };
       timer = setTimeout(() => {
         fired = true;
         onLongPress();
       }, ms);
+    },
+    // A finger that moves (a swipe or a scroll) isn't a press and hold.
+    onPointerMove: (e: React.PointerEvent) => {
+      if (Math.abs(e.clientX - from.x) > 10 || Math.abs(e.clientY - from.y) > 10) clearTimeout(timer);
     },
     onPointerUp: () => clearTimeout(timer),
     onPointerLeave: () => clearTimeout(timer),
