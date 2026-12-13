@@ -11,7 +11,30 @@ const graphPage = `<html><head><title>Chili | Blog</title>
     {"@type":"HowToStep","text":"Brown the beef."},{"@type":"HowToStep","text":"Add the rest &amp; simmer."}]}]}
 ]}</script></head><body></body></html>`;
 
+
+// Shaped like a WordPress site using Yoast and WP Recipe Maker (how Budget Bytes publishes recipes):
+// a separate site block first, then an @graph where the Recipe sits beside the Article.
+const wprmPage = `<html><head>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"Organization","name":"Budget Bytes"}</script>
+<script type="application/ld+json" class="yoast-schema-graph">{"@context":"https://schema.org","@graph":[
+ {"@type":"Article","@id":"https://example.com/garlic-noodles/#article","headline":"Garlic Noodles","mainEntityOfPage":{"@id":"https://example.com/garlic-noodles/"}},
+ {"@type":"WebPage","@id":"https://example.com/garlic-noodles/"},
+ {"@type":"Recipe","name":"Garlic Noodles with Beef and Broccoli","recipeYield":["4","4 servings"],
+  "prepTime":"PT10M","cookTime":"PT15M","totalTime":"PT25M",
+  "recipeIngredient":["4 Tbsp oyster sauce (&#36;0.40)","1/2 lb. ground beef (&#36;2.65)","8 oz. spaghetti (&#36;0.55)"],
+  "recipeInstructions":[{"@type":"HowToStep","text":"Make the sauce.","name":"Make the sauce."},{"@type":"HowToStep","text":"Boil the spaghetti."}],
+  "mainEntityOfPage":"https://example.com/garlic-noodles/#article"}
+]}</script></head><body></body></html>`;
+
 describe("extractJsonLd", () => {
+  it("reads a WP Recipe Maker recipe after other JSON-LD blocks", () => {
+    const r = extractJsonLd(wprmPage)!;
+    expect(r.title).toBe("Garlic Noodles with Beef and Broccoli");
+    expect(r.servings).toBe(4);
+    expect(r.ingredients).toEqual(["4 Tbsp oyster sauce ($0.40)", "1/2 lb. ground beef ($2.65)", "8 oz. spaghetti ($0.55)"]);
+    expect(r.steps.map((s) => s.text)).toEqual(["Make the sauce.", "Boil the spaghetti."]);
+  });
+
   it("finds a recipe inside @graph", () => {
     const r = extractJsonLd(graphPage)!;
     expect(r.title).toBe("Weeknight Chili & Beans");

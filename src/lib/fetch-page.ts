@@ -88,3 +88,25 @@ export async function fetchPage(rawUrl: string): Promise<{ html: string; status:
     clearTimeout(timer);
   }
 }
+
+/**
+ * When a site answers with an error or a "prove you're human" page instead of the recipe,
+ * say so plainly. Returns null when the page looks normal.
+ */
+export function pageProblem(status: number, html: string, host: string): string | null {
+  if (status === 401 || status === 403 || status === 429 || status === 503) {
+    return `${host} didn't let the app read this page (it answered ${status}). Some sites block servers to stop bots.`;
+  }
+  if (status === 404 || status === 410) return "That page wasn't found. Check the link.";
+  if (status >= 400) return `${host} answered with an error (${status}).`;
+  if (looksLikeBotCheck(html)) {
+    return `${host} showed a "checking your browser" page instead of the recipe, so the app couldn't read it.`;
+  }
+  return null;
+}
+
+/** Common bot-check pages (Cloudflare and similar) that come back instead of the real page. */
+export function looksLikeBotCheck(html: string): boolean {
+  const head = html.slice(0, 20_000);
+  return /<title>\s*(just a moment|attention required|access denied|are you a robot)/i.test(head) || /challenge-platform|cf-chl-|captcha-delivery/i.test(head);
+}
