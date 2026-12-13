@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { parseRecipeText, pasteWarning, stepsFromLines } from "@/lib/recipe-text";
+import { readFileSync } from "fs";
+import { join } from "path";
+import { parseRecipeText, pasteWarning, stepsFromLines, titleFromLink } from "@/lib/recipe-text";
 import { parseIngredientLine } from "@/lib/ingredient-parser";
 
 // What you get when you copy a Budget Bytes recipe card on a phone and paste it.
@@ -191,5 +193,92 @@ Notes
   it("says plainly when a paste looks like only the end of a recipe", () => {
     expect(pasteWarning(tail, parseRecipeText(tail))).toMatch(/only the end of the recipe/);
     expect(pasteWarning(budgetBytes, parseRecipeText(budgetBytes))).toBeNull();
+  });
+});
+
+describe("a whole blog page pasted with Select all", () => {
+  // Menus, the story, an article "Ingredients" section, step-by-step photo captions,
+  // ads, the recipe card, then comments.
+  const page = readFileSync(join(__dirname, "fixtures/budget-bytes-whole-page.txt"), "utf8");
+  const r = parseRecipeText(page);
+
+  it("takes the title and servings from the recipe card, not the story", () => {
+    expect(r.title).toBe("Garlic Noodles with Beef and Broccoli");
+    expect(r.servings).toBe(4);
+  });
+
+  it("keeps only the recipe card's ingredients, without the Equipment list", () => {
+    expect(r.ingredients).toEqual([
+      "4 Tbsp oyster sauce ($0.40)",
+      "2 Tbsp soy sauce ($0.12)",
+      "8 oz. spaghetti ($0.50)",
+      "1 lb. flank steak ($6.49)",
+    ]);
+  });
+
+  it("keeps only the recipe card's steps, not the photo captions, ads, notes or comments", () => {
+    expect(r.steps.map((s) => s.text)).toEqual([
+      "Bring a large pot of water to a boil for the pasta.",
+      "Make the sauce by stirring together the oyster sauce and soy sauce.",
+      "Sear the beef, then toss everything together.",
+    ]);
+  });
+
+  it("shows no warning for a good whole-page paste", () => {
+    expect(pasteWarning(page, r)).toBeNull();
+  });
+});
+
+it("understands a What You'll Need heading", () => {
+  const r = parseRecipeText(`Lemon Rice
+What You'll Need
+1 cup rice
+1 lemon
+Directions
+Cook the rice and stir in the lemon.`);
+  expect(r.ingredients).toEqual(["1 cup rice", "1 lemon"]);
+  expect(r.steps).toHaveLength(1);
+});
+
+describe("finding the title in a whole-page paste", () => {
+  const link = "https://www.budgetbytes.com/garlic-noodles-with-beef-and-broccoli/";
+  // No Print or Pin lines, and a description without a full stop under the title.
+  const page = `Budget Bytes
+Recipes
+Garlic Noodles with Beef and Broccoli
+by Beth Moncel
+Our favorite weeknight dinner lately
+Step 1
+Make the sauce.
+Garlic Noodles with Beef and Broccoli
+Savory garlic noodles with tender beef
+Prep Time 15 minutes
+Servings 4
+Ingredients
+▢ 4 Tbsp oyster sauce
+Instructions
+Make the sauce.`;
+
+  it("uses the line that matches the recipe link", () => {
+    expect(parseRecipeText(page, link).title).toBe("Garlic Noodles with Beef and Broccoli");
+  });
+
+  it("without a link, uses the name that appears both in the article and on the recipe card", () => {
+    expect(parseRecipeText(page).title).toBe("Garlic Noodles with Beef and Broccoli");
+  });
+
+  it("falls back to a title made from the link", () => {
+    const r = parseRecipeText(`Ingredients
+1 cup rice
+Instructions
+Cook the rice.`, "https://example.com/recipes/easy-lemon-rice-recipe/");
+    expect(r.title).toBe("Easy Lemon Rice");
+  });
+
+  it("makes readable titles from links", () => {
+    expect(titleFromLink("https://www.budgetbytes.com/garlic-noodles-with-beef-and-broccoli/")).toBe(
+      "Garlic Noodles with Beef and Broccoli",
+    );
+    expect(titleFromLink("not a link")).toBe("");
   });
 });
