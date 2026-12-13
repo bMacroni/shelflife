@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseRecipeText, stepsFromLines } from "@/lib/recipe-text";
+import { parseRecipeText, pasteWarning, stepsFromLines } from "@/lib/recipe-text";
 import { parseIngredientLine } from "@/lib/ingredient-parser";
 
 // What you get when you copy a Budget Bytes recipe card on a phone and paste it.
@@ -122,5 +122,74 @@ describe("stepsFromLines", () => {
 
   it("does not strip an amount that starts a step", () => {
     expect(stepsFromLines(["2 cups of the water go into the pot."])[0].text).toBe("2 cups of the water go into the pot.");
+  });
+});
+
+describe("pastes from a phone", () => {
+  it("splits ingredients and numbered steps that a phone ran together on one line", () => {
+    const r = parseRecipeText(`Garlic Noodles with Beef and Broccoli
+Servings 4
+Ingredients US Customary Metric 1x 2x 3x
+▢ 4 Tbsp oyster sauce ($0.40) ▢ 2 Tbsp soy sauce ($0.12) ▢ 4 green onions ($0.20)
+Instructions
+1. Bring a pot of water to a boil. 2. Make the sauce. 3. Toss it all together.`);
+    expect(r.title).toBe("Garlic Noodles with Beef and Broccoli");
+    expect(r.ingredients).toEqual(["4 Tbsp oyster sauce ($0.40)", "2 Tbsp soy sauce ($0.12)", "4 green onions ($0.20)"]);
+    expect(r.steps.map((s) => s.text)).toEqual(["Bring a pot of water to a boil.", "Make the sauce.", "Toss it all together."]);
+  });
+
+  it("finds the recipe card in a whole-page copy with menus, ads and an article Ingredients heading", () => {
+    const r = parseRecipeText(`Skip to content
+Budget Bytes
+Recipes
+Garlic Noodles with Beef and Broccoli
+Jump to Recipe
+These noodles are a weeknight favorite.
+Ingredients
+The sauce is simple pantry staples, and the beef cooks fast.
+Advertisement
+Garlic Noodles with Beef and Broccoli
+A quick stir fry with buttery garlic noodles.
+Print Recipe
+Pin Recipe
+4.84 from 25 votes
+Servings 4
+Ingredients
+▢ 4 Tbsp oyster sauce ($0.40)
+Advertisement
+▢ 8 oz. spaghetti ($0.50)
+Instructions
+1
+Bring a large pot of water to a boil.
+Report this ad
+2
+Cook the pasta until al dente.
+Notes
+Look for dark sesame oil.`);
+    expect(r.title).toBe("Garlic Noodles with Beef and Broccoli");
+    expect(r.servings).toBe(4);
+    expect(r.ingredients).toEqual(["4 Tbsp oyster sauce ($0.40)", "8 oz. spaghetti ($0.50)"]);
+    expect(r.steps.map((s) => s.text)).toEqual(["Bring a large pot of water to a boil.", "Cook the pasta until al dente."]);
+  });
+
+  // What Mr. Cornell's phone actually copied: only the end of the recipe.
+  const tail = `frozen. The broccoli will continue to cook in the next steps, so it does not need to be completely heated through at this point.
+Finally, add the cooked and drained pasta and the prepared sauce to the skillet with the beef and broccoli. Continue to cook and stir until everything is combined, coated in sauce, and heated through.
+Slice the green onions and sprinkle over top just before serving, along with a pinch of crushed red pepper flakes, if desired.
+See how we calculate recipe costs here.
+
+Notes
+*Toasted sesame oil does not always have the word “toasted” on the label.`;
+
+  it("does not invent a title or ingredients from a partial paste", () => {
+    const r = parseRecipeText(tail);
+    expect(r.title).toBe("");
+    expect(r.ingredients).toEqual([]);
+    expect(r.steps).toHaveLength(3); // stops at Notes
+  });
+
+  it("says plainly when a paste looks like only the end of a recipe", () => {
+    expect(pasteWarning(tail, parseRecipeText(tail))).toMatch(/only the end of the recipe/);
+    expect(pasteWarning(budgetBytes, parseRecipeText(budgetBytes))).toBeNull();
   });
 });
