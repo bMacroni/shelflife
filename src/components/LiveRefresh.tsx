@@ -8,11 +8,27 @@ import { useRouter } from "next/navigation";
  * Only runs while the app is on screen; checks right away when the app comes back, the window gets focus
  * or the signal returns.
  */
-export function LiveRefresh({ scope, id, every = 2000, onChange }: { scope: "plan" | "list"; id?: string; every?: number; onChange?: () => void }) {
+export function LiveRefresh({
+  scope,
+  id,
+  every = 2000,
+  initial,
+  onChange,
+}: {
+  scope: "plan" | "list";
+  id?: string;
+  every?: number;
+  /** The version the page was built from. With it, a page shown from the phone's saved copy refreshes at once if it's out of date. */
+  initial?: string;
+  onChange?: () => void;
+}) {
   const router = useRouter();
-  const version = useRef<string | null>(null);
+  const version = useRef<string | null>(initial ?? null);
   const changed = useRef(onChange);
   changed.current = onChange;
+  useEffect(() => {
+    if (initial !== undefined) version.current = initial;
+  }, [initial]);
 
   useEffect(() => {
     let stopped = false;

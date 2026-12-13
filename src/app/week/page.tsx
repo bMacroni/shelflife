@@ -5,7 +5,7 @@ import { LiveRefresh } from "@/components/LiveRefresh";
 import { copyLastWeek } from "./actions";
 import { WeekDays, type DayRow } from "./WeekDays";
 import { requireHousehold } from "@/lib/household";
-import { loadWeekMeals } from "@/lib/list";
+import { loadWeekMeals, planVersion } from "@/lib/list";
 import { addDays, DAY_NAMES, formatShortDate, formatWeekRange, isValidDate, todayIn, weekDates, weekStart } from "@/lib/week";
 
 export default async function WeekPage({ searchParams }: { searchParams: Promise<{ start?: string; copied?: string }> }) {
@@ -13,9 +13,10 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
   const { household } = await requireHousehold();
   const today = todayIn(household.time_zone);
   const start = isValidDate(rawStart) ? weekStart(rawStart) : weekStart(today);
-  const [meals, lastWeek] = await Promise.all([
+  const [meals, lastWeek, version] = await Promise.all([
     loadWeekMeals(household.id, start),
     loadWeekMeals(household.id, addDays(start, -7)),
+    planVersion(household.id),
   ]);
   const byDate = new Map(meals.map((m) => [m.date, m]));
   const days: DayRow[] = weekDates(start).map((date, i) => {
@@ -40,7 +41,7 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
 
   return (
     <Page title="Week">
-      <LiveRefresh scope="plan" />
+      <LiveRefresh scope="plan" initial={version} />
       <div className="mb-4 flex items-center justify-between gap-3">
         <p className="font-display text-lg font-extrabold uppercase">{formatWeekRange(start)}</p>
         <div className="flex gap-2">
