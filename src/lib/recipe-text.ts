@@ -12,7 +12,7 @@ export type PastedRecipe = {
   steps: PastedStep[];
 };
 
-const INGREDIENTS_HEADING = /^ingredients?\b[^a-z]*$/i;
+const INGREDIENTS_HEADING = /^(ingredients?|what you( wi)?ll need|you( wi)?ll need)\b[^a-z]*$/i;
 const STEPS_HEADING = /^(instructions?|directions?|method|steps|preparation|how to make it)\b[^a-z]*$/i;
 // Sections that come after the recipe on most sites: stop reading there.
 const END_HEADING =
@@ -97,7 +97,7 @@ export function stepsFromLines(lines: string[]): PastedStep[] {
   return steps;
 }
 
-export function parseRecipeText(text: string): PastedRecipe {
+export function parseRecipeText(text: string, link = ""): PastedRecipe {
   const lines = splitLines(text);
 
   // A full-page copy can have more than one "Ingredients" heading (the article and the recipe card).
@@ -106,14 +106,16 @@ export function parseRecipeText(text: string): PastedRecipe {
   const stepIdx =
     ingIdx >= 0 ? lines.findIndex((l, i) => i > ingIdx && isStepsHeading(l)) : lines.findIndex((l) => isStepsHeading(l));
 
-  const title = findTitle(lines, ingIdx >= 0 ? ingIdx : stepIdx >= 0 ? stepIdx : lines.length);
-  const servings = findServings(ingIdx >= 0 ? lines.slice(0, ingIdx + 1) : lines);
+  const title = findTitle(lines, ingIdx >= 0 ? ingIdx : stepIdx >= 0 ? stepIdx : lines.length, link);
+  // Read servings from the lines closest to the ingredients (the recipe card), not the story above it.
+  const servings = findServings((ingIdx >= 0 ? lines.slice(0, ingIdx + 1) : lines).slice().reverse());
 
   let ingredientLines: string[];
   let stepLines: string[];
 
   if (ingIdx >= 0) {
-    const ingEnd = stepIdx > ingIdx ? stepIdx : endOf(lines, ingIdx + 1);
+    // Stop at the steps, or sooner at a section like Equipment or Notes.
+    const ingEnd = Math.min(stepIdx > ingIdx ? stepIdx : lines.length, endOf(lines, ingIdx + 1));
     ingredientLines = lines.slice(ingIdx + 1, ingEnd);
     stepLines = stepIdx > ingIdx ? lines.slice(stepIdx + 1, endOf(lines, stepIdx + 1)) : [];
   } else {
@@ -182,7 +184,7 @@ function bestIngredientsHeading(lines: string[]): number {
 }
 
 // Lines a recipe card shows right under its title.
-const CARD_MARKER = /^((print|pin|save)( recipe)?|\$\d.*\b(recipe|serving)\b.*|\d+(\.\d+)? from \d+ (votes?|reviews?|ratings?)|(prep|cook|total) time\b.*)$/i;
+const CARD_MARKER = /^((print|pin|save)( recipe)?|\$\d.*\b(recipe|serving)\b.*|\d+(\.\d+)? from \d+ (votes?|reviews?|ratings?)|(prep|cook|total|active) time\b.*|(servings?|serves|yield|author|course|cuisine|keyword|calories)\b.*)$/i;
 
 function couldBeTitle(line: string): boolean {
   return (
@@ -199,13 +201,57 @@ function couldBeTitle(line: string): boolean {
   );
 }
 
+/** "https://site.com/garlic-noodles-with-beef/" -> ["garlic", "noodles", "with", "beef"]. */
+export function slugWords(link: string): string[] {
+  let path: string;
+  try {
+    path = new URL(link).pathname;
+  } catch {
+    return [];
+  }
+  const last = path.split("/").filter(Boolean).pop() ?? "";
+  return last
+    .replace(/\.[a-z]+$/i, "")
+    .split(/[-_]+/)
+    .filter((w) => w && !/^\d+$/.test(w) && w !== "recipe")
+    .map((w) => w.toLowerCase());
+}
+
+const SMALL_WORDS = new Set(["a", "an", "and", "or", "the", "with", "of", "in", "on", "for", "to"]);
+
+/** A readable title from the link, used when the pasted text has no clear title. */
+export function titleFromLink(link: string): string {
+  return slugWords(link)
+    .map((w, i) => (i > 0 && SMALL_WORDS.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)))
+    .join(" ");
+}
+
+function words(line: string): string[] {
+  return line.toLowerCase().replace(/[^a-z0-9 ]/g, " ").split(/\s+/).filter(Boolean);
+}
+
 /**
  * The title, from the lines before the ingredients. Tries, in order:
- * the line just above the recipe card's Print/Pin/rating lines; a name that
- * shows up twice (the article heading and the card); the first likely line.
+ * a line that matches the link's words; a name near the top of the recipe card
+ * that also shows up elsewhere (the article heading); the line just above the
+ * card's Print/rating/servings lines; any name that shows up twice; a title made
+ * from the link; the first likely line.
  */
-function findTitle(lines: string[], before: number): string {
+function findTitle(lines: string[], before: number, link: string): string {
   const head = lines.slice(0, before);
+
+  const slug = slugWords(link);
+  if (slug.length >= 2) {
+    const match = head.find((l) => {
+      const w = words(l);
+      return couldBeTitle(l) && slug.every((s) => w.includes(s)) && w.length <= slug.length + 3;
+    });
+    if (match) return match;
+  }
+
+  const seen = new Map<string, number>();
+  for (const l of lines) seen.set(l.toLowerCase(), (seen.get(l.toLowerCase()) ?? 0) + 1);
+  const repeats = (l: string) => (seen.get(l.toLowerCase()) ?? 0) >= 2;
 
   let marker = -1;
   for (let i = head.length - 1; i >= 0; i--) {
@@ -213,15 +259,16 @@ function findTitle(lines: string[], before: number): string {
     else if (marker >= 0 && marker - i > 3) break;
   }
   if (marker >= 0) {
-    for (let i = marker - 1; i >= 0 && i >= marker - 4; i--) if (couldBeTitle(head[i])) return head[i];
+    const near = head.slice(Math.max(0, marker - 4), marker).filter(couldBeTitle);
+    const repeated = near.find(repeats);
+    if (repeated) return repeated;
+    if (near.length) return near[near.length - 1];
   }
 
-  const seen = new Map<string, number>();
-  for (const l of lines) seen.set(l.toLowerCase(), (seen.get(l.toLowerCase()) ?? 0) + 1);
-  const repeated = head.find((l) => couldBeTitle(l) && l.split(" ").length >= 3 && (seen.get(l.toLowerCase()) ?? 0) >= 2);
+  const repeated = head.find((l) => couldBeTitle(l) && l.split(" ").length >= 3 && repeats(l));
   if (repeated) return repeated;
 
-  return head.find(couldBeTitle) ?? lines.find(couldBeTitle) ?? "";
+  return titleFromLink(link) || head.find(couldBeTitle) || lines.find(couldBeTitle) || "";
 }
 
 function findServingsLine(line: string): boolean {

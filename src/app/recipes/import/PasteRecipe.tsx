@@ -26,7 +26,7 @@ export function PasteRecipe({ url, planDate }: { url: string; planDate: string }
   }
 
   const read = () => {
-    const r = parseRecipeText(text);
+    const r = parseRecipeText(text, link.trim());
     setWarning(pasteWarning(text, r));
     setPreview({
       source_url: link.trim(),
