@@ -5,8 +5,9 @@ import { requireHousehold } from "@/lib/household";
 import { parseIngredientLine } from "@/lib/ingredient-parser";
 import { rememberPlacement, resolveItems } from "@/lib/items";
 import { skipStapleForWeek } from "@/lib/list";
-import { removeStaple as removeStapleRow, setStapleActive, upsertStaple } from "@/lib/staples";
-import { listWeekFor, todayIn, weekStart } from "@/lib/week";
+import { removeStaple as removeStapleRow, setStapleActive, setStapleFrequency, upsertStaple } from "@/lib/staples";
+import { frequencySettings, parseFrequency } from "@/lib/staple-schedule";
+import { isValidDate, listWeekFor, todayIn } from "@/lib/week";
 
 function refresh() {
   revalidatePath("/more/staples");
@@ -24,7 +25,23 @@ export async function addStaple(formData: FormData) {
   const storeId = String(formData.get("store_id") ?? "");
   const sectionId = String(formData.get("section_id") ?? "");
   if (storeId && sectionId) await rememberPlacement(household.id, item.id, storeId, sectionId);
-  await upsertStaple(household.id, item.id, parsed.quantity, parsed.unit, weekStart(todayIn(household.time_zone)));
+  const listWeek = listWeekFor(todayIn(household.time_zone));
+  const often = frequencySettings(parseFrequency(formData.get("often")), listWeek, listWeek);
+  await upsertStaple(household.id, item.id, parsed.quantity, parsed.unit, often.start_week, often.every_n_weeks);
+  refresh();
+}
+
+/** Every week, or every other week starting on this week's list or next week's. */
+export async function changeFrequency(formData: FormData) {
+  const { household } = await requireHousehold();
+  const currentStart = String(formData.get("start_week") ?? "");
+  const listWeek = listWeekFor(todayIn(household.time_zone));
+  const often = frequencySettings(
+    parseFrequency(formData.get("often")),
+    listWeek,
+    isValidDate(currentStart) ? currentStart : listWeek,
+  );
+  await setStapleFrequency(household.id, String(formData.get("id")), often.every_n_weeks, often.start_week);
   refresh();
 }
 
