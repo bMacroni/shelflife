@@ -30,3 +30,15 @@ export function autoScrollStep(clientY: number, viewportHeight: number, edge = 1
   if (fromBottom < edge) return Math.ceil(maxStep * Math.min(1, (edge - fromBottom) / edge));
   return 0;
 }
+
+/**
+ * Move one entry (by id) from one group to the end of another, leaving every other entry where it is.
+ * Used for meals between days, where a day holds several. Returns the same array when nothing moves.
+ */
+export function moveToGroup<E extends { id: string }, G extends { meals: E[] }>(groups: G[], from: number, to: number, id: string): G[] {
+  const entry = groups[from]?.meals.find((m) => m.id === id);
+  if (!entry || from === to || !groups[to]) return groups;
+  return groups.map((g, i) =>
+    i === from ? { ...g, meals: g.meals.filter((m) => m.id !== id) } : i === to ? { ...g, meals: [...g.meals, entry] } : g,
+  );
+}

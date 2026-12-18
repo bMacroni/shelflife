@@ -125,8 +125,11 @@ async function loadProjectedList(householdId: string, week: string): Promise<Pro
     loadWeekMeals(householdId, week),
     query<{ recipe_id: string; item_id: string | null; quantity: number | null; unit: string | null }>(
       `select i.recipe_id, i.item_id, i.quantity, i.unit
-       from recipe_ingredient i join planned_meal m on m.recipe_id = i.recipe_id
-       where m.household_id = $1 and m.date between $2 and $3 and not i.skip`,
+       from recipe_ingredient i
+       -- Each recipe's ingredients once, even when it's planned more than once this week.
+       where i.recipe_id in (select m.recipe_id from planned_meal m
+                             where m.household_id = $1 and m.date between $2 and $3)
+         and not i.skip`,
       [householdId, week, addDays(week, 6)],
     ),
     query<PlanStaple>(
@@ -161,17 +164,22 @@ async function loadProjectedList(householdId: string, week: string): Promise<Pro
 
 export type DashboardItem = { name: string; quantity: string; section: string | null };
 
+export type TonightMeal = {
+  date: string;
+  title: string;
+  kind: "recipe" | "free_text";
+  recipe_id: string | null;
+  source_url: string | null;
+  servings: number | null;
+  app_path: string;
+};
+
 export type DashboardSnapshot = {
   today: string;
-  tonight: {
-    date: string;
-    title: string;
-    kind: "recipe" | "free_text";
-    recipe_id: string | null;
-    source_url: string | null;
-    servings: number | null;
-    app_path: string;
-  } | null;
+  /** The first thing planned tonight (kept for callers that show one dinner). */
+  tonight: TonightMeal | null;
+  /** Everything planned tonight, in the order it's listed on the day. Empty when nothing is planned. */
+  tonight_meals: TonightMeal[];
   list: {
     week_start: string;
     items_left: number;
@@ -180,18 +188,43 @@ export type DashboardSnapshot = {
   };
 };
 
+type TonightRow = {
+  date: string;
+  recipe_id: string | null;
+  free_text: string | null;
+  servings: number | null;
+  title: string | null;
+  source_url: string | null;
+  recipe_servings: number | null;
+};
+
+/** Tonight's planned rows as the API reports them, in order. Rows with nothing to show are left out. */
+export function toTonightMeals(rows: TonightRow[]): TonightMeal[] {
+  return rows
+    .filter((t) => t.title || t.free_text)
+    .map((t) => ({
+      date: t.date,
+      title: t.title ?? t.free_text ?? "",
+      kind: t.recipe_id && t.title ? ("recipe" as const) : ("free_text" as const),
+      recipe_id: t.title ? t.recipe_id : null,
+      source_url: t.source_url,
+      servings: t.servings ?? t.recipe_servings,
+      app_path: t.recipe_id && t.title ? `/recipes/${t.recipe_id}` : `/week/${t.date}`,
+    }));
+}
+
 /** Tonight's dinner and the items still to buy on the current list (not checked, not "have it"). */
 export async function dashboardSnapshot(household: Household, now = new Date()): Promise<DashboardSnapshot> {
   const today = todayIn(household.time_zone, now);
   const week = listWeekFor(today);
 
   const [tonight, lines, layout] = await Promise.all([
-    queryOne<{ date: string; recipe_id: string | null; free_text: string | null; servings: number | null;
-      title: string | null; source_url: string | null; recipe_servings: number | null }>(
+    query<TonightRow>(
       `select m.date::text as date, m.recipe_id, m.free_text, m.servings,
               r.title, r.source_url, r.servings as recipe_servings
        from planned_meal m left join recipe r on r.id = m.recipe_id and r.household_id = m.household_id
-       where m.household_id = $1 and m.date = $2`,
+       where m.household_id = $1 and m.date = $2
+       order by m.position, m.id`,
       [household.id, today],
     ),
     loadProjectedList(household.id, week),
@@ -206,20 +239,12 @@ export async function dashboardSnapshot(household: Household, now = new Date()):
     section: l.section_id ? (sectionName.get(l.section_id) ?? null) : null,
   });
   const grouped = groupByStore(left, layout);
+  const tonightMeals = toTonightMeals(tonight);
 
   return {
     today,
-    tonight: tonight && (tonight.title || tonight.free_text)
-      ? {
-          date: tonight.date,
-          title: tonight.title ?? tonight.free_text ?? "",
-          kind: tonight.recipe_id && tonight.title ? "recipe" : "free_text",
-          recipe_id: tonight.title ? tonight.recipe_id : null,
-          source_url: tonight.source_url,
-          servings: tonight.servings ?? tonight.recipe_servings,
-          app_path: tonight.recipe_id && tonight.title ? `/recipes/${tonight.recipe_id}` : `/week/${tonight.date}`,
-        }
-      : null,
+    tonight: tonightMeals[0] ?? null,
+    tonight_meals: tonightMeals,
     list: {
       week_start: week,
       items_left: left.length,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { autoScrollStep, indexAt, reorder } from "@/lib/drag";
+import { autoScrollStep, indexAt, moveToGroup, reorder } from "@/lib/drag";
 
 const rows = [
   { top: 0, bottom: 60 },
@@ -35,5 +35,31 @@ describe("dragging rows", () => {
     expect(autoScrollStep(795, 800)).toBeGreaterThan(0);
     expect(autoScrollStep(0, 800)).toBe(-14);
     expect(autoScrollStep(800, 800)).toBe(14);
+  });
+});
+
+describe("moving one meal between days that hold several", () => {
+  const days = [
+    { date: "sun", meals: [{ id: "a" }, { id: "b" }] },
+    { date: "mon", meals: [] as { id: string }[] },
+    { date: "tue", meals: [{ id: "c" }] },
+  ];
+
+  it("moves only the dragged meal and leaves the rest of its day", () => {
+    const next = moveToGroup(days, 0, 1, "b");
+    expect(next[0].meals.map((m) => m.id)).toEqual(["a"]);
+    expect(next[1].meals.map((m) => m.id)).toEqual(["b"]);
+    expect(next[2]).toBe(days[2]);
+  });
+
+  it("adds to the end of a planned day instead of swapping", () => {
+    const next = moveToGroup(days, 0, 2, "a");
+    expect(next[0].meals.map((m) => m.id)).toEqual(["b"]);
+    expect(next[2].meals.map((m) => m.id)).toEqual(["c", "a"]);
+  });
+
+  it("changes nothing for the same day or an unknown meal", () => {
+    expect(moveToGroup(days, 0, 0, "a")).toBe(days);
+    expect(moveToGroup(days, 0, 1, "zzz")).toBe(days);
   });
 });

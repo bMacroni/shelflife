@@ -109,10 +109,14 @@ create table if not exists planned_meal (
   recipe_id uuid references recipe on delete set null,
   free_text text,
   servings smallint,
+  position smallint not null default 0, -- order within the day; a day can hold several recipes or items
   updated_at timestamptz not null default now(),
-  unique (household_id, date), -- one dinner per day in v1
   check (recipe_id is not null or free_text is not null)
 );
+-- Databases made before a day could hold several meals: drop the old one-per-day rule and add the order column.
+alter table planned_meal drop constraint if exists planned_meal_household_id_date_key;
+alter table planned_meal add column if not exists position smallint not null default 0;
+create index if not exists planned_meal_day_idx on planned_meal (household_id, date, position);
 
 create table if not exists staple (
   id uuid primary key default gen_random_uuid(),

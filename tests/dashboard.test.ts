@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkDashboardKey, projectListLines, type ProjectedLine } from "@/lib/dashboard";
+import { checkDashboardKey, projectListLines, toTonightMeals, type ProjectedLine } from "@/lib/dashboard";
 
 const KEY = "a".repeat(20) + "b".repeat(20);
 
@@ -72,5 +72,38 @@ describe("projectListLines", () => {
   it("skips planned items it can't find", () => {
     const out = projectListLines([], [], [{ item_id: "ghost", origin: "recipe", quantity_text: "1", sources: ["m1"] }], items);
     expect(out).toEqual([]);
+  });
+});
+
+describe("toTonightMeals", () => {
+  const row = { date: "2026-12-18", source_url: null, recipe_servings: null, servings: null };
+  it("reports every meal planned tonight, in order", () => {
+    const meals = toTonightMeals([
+      { ...row, recipe_id: "r1", title: "Tacos", free_text: null, source_url: "https://example.com/tacos", recipe_servings: 4 },
+      { ...row, recipe_id: null, title: null, free_text: "Chips and salsa" },
+    ]);
+    expect(meals).toEqual([
+      {
+        date: "2026-12-18",
+        title: "Tacos",
+        kind: "recipe",
+        recipe_id: "r1",
+        source_url: "https://example.com/tacos",
+        servings: 4,
+        app_path: "/recipes/r1",
+      },
+      {
+        date: "2026-12-18",
+        title: "Chips and salsa",
+        kind: "free_text",
+        recipe_id: null,
+        source_url: null,
+        servings: null,
+        app_path: "/week/2026-12-18",
+      },
+    ]);
+  });
+  it("is empty when nothing is planned", () => {
+    expect(toTonightMeals([])).toEqual([]);
   });
 });

@@ -18,24 +18,22 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
     loadWeekMeals(household.id, addDays(start, -7)),
     planVersion(household.id),
   ]);
-  const byDate = new Map(meals.map((m) => [m.date, m]));
-  const days: DayRow[] = weekDates(start).map((date, i) => {
-    const meal = byDate.get(date);
-    return {
-      date,
-      day: DAY_NAMES[i].slice(0, 3),
-      shortDate: formatShortDate(date),
-      isToday: date === today,
-      meal: meal
-        ? {
-            title: meal.recipe?.title ?? meal.free_text ?? "",
-            image: meal.recipe?.image_url ?? null,
-            // Only worth showing when the day makes a different amount than the recipe.
-            servings: meal.recipe && meal.servings && meal.servings !== meal.recipe.servings ? meal.servings : null,
-          }
-        : null,
-    };
-  });
+  // A day can hold several meals; they come back in the order they're listed on the day.
+  const byDate = new Map<string, typeof meals>();
+  for (const m of meals) byDate.set(m.date, [...(byDate.get(m.date) ?? []), m]);
+  const days: DayRow[] = weekDates(start).map((date, i) => ({
+    date,
+    day: DAY_NAMES[i].slice(0, 3),
+    shortDate: formatShortDate(date),
+    isToday: date === today,
+    meals: (byDate.get(date) ?? []).map((meal) => ({
+      id: meal.id,
+      title: meal.recipe?.title ?? meal.free_text ?? "",
+      image: meal.recipe?.image_url ?? null,
+      // Only worth showing when the day makes a different amount than the recipe.
+      servings: meal.recipe && meal.servings && meal.servings !== meal.recipe.servings ? meal.servings : null,
+    })),
+  }));
   // Last week's meals that would land on a day that's still empty.
   const copyable = lastWeek.filter((m) => !byDate.has(addDays(m.date, 7))).length;
 
