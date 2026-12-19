@@ -64,6 +64,26 @@ Responses are marked `Cache-Control: no-store`.
     "servings": 4,
     "app_path": "/recipes/8b1f…"
   },
+  "tonight_meals": [
+    {
+      "date": "2026-12-14",
+      "title": "Garlic noodles",
+      "kind": "recipe",
+      "recipe_id": "8b1f…",
+      "source_url": "https://example.com/garlic-noodles",
+      "servings": 4,
+      "app_path": "/recipes/8b1f…"
+    },
+    {
+      "date": "2026-12-14",
+      "title": "Side salad",
+      "kind": "free_text",
+      "recipe_id": null,
+      "source_url": null,
+      "servings": null,
+      "app_path": "/week/2026-12-14"
+    }
+  ],
   "list": {
     "week_start": "2026-12-13",
     "items_left": 3,
@@ -84,6 +104,7 @@ Responses are marked `Cache-Control: no-store`.
 ```
 
 - **`today`** is the household's date (America/Chicago).
-- **`tonight`** is `null` when nothing is planned today. `kind` is `"free_text"` for meals typed in, like "Leftovers"; those have no `recipe_id`. `app_path` opens the recipe (or the day) in Shelf Life; add it to the site's address.
+- **`tonight_meals`** is everything planned today, in the order it's listed on the day (a day can hold several recipes or typed items, like a main and a side). It's an empty list when nothing is planned.
+- **`tonight`** is the first entry of `tonight_meals`, kept for callers that show one dinner. It is `null` when nothing is planned today. `kind` is `"free_text"` for meals typed in, like "Leftovers"; those have no `recipe_id`. `app_path` opens the recipe (or the day) in Shelf Life; add it to the site's address.
 - **`list`** is the list the List tab shows today: the coming week's list from Saturday on, this week's otherwise. It counts only items not checked off and not marked "have it". Items are grouped by store in each store's walking order. `unsorted` holds items with no store or section yet. Stores with nothing left are left out.
 - The list is worked out from the current plan and staples each time, the same way the List tab builds it, so it's right even if nobody has opened the List tab lately. Reading it saves nothing.

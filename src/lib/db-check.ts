@@ -14,6 +14,18 @@ export async function checkDatabase(): Promise<DbProblem | null> {
   }
   try {
     await query("select 1 from household limit 1");
+    // A day holding several meals needs the order column and no one-meal-per-day rule.
+    const [plan] = await query<{ has_position: boolean; one_per_day: boolean }>(
+      `select exists (select 1 from information_schema.columns
+                      where table_name = 'planned_meal' and column_name = 'position') as has_position,
+              exists (select 1 from pg_constraint where conname = 'planned_meal_household_id_date_key') as one_per_day`,
+    );
+    if (plan && (!plan.has_position || plan.one_per_day)) {
+      return {
+        title: "The database needs a small update so a day can hold several meals.",
+        fix: "Run db/schema.sql again in the Neon SQL Editor (it's safe to run more than once), then reload this page.",
+      };
+    }
     return null;
   } catch (err) {
     const code = (err as { code?: string }).code;

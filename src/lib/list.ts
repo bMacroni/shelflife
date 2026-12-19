@@ -44,7 +44,7 @@ function weekMealsStatement(householdId: string, week: string): Statement {
                   r.id as r_id, r.title as r_title, r.servings as r_servings, r.image_url as r_image
            from planned_meal m left join recipe r on r.id = m.recipe_id
            where m.household_id = $1 and m.date between $2 and $3
-           order by m.date`,
+           order by m.date, m.position, m.id`,
     params: [householdId, week, addDays(week, 6)],
   };
 }
@@ -110,8 +110,11 @@ export async function rebuildList(householdId: string, list: GroceryList, opts: 
     weekMealsStatement(householdId, list.week_start),
     {
       text: `select i.recipe_id, i.item_id, i.quantity, i.unit
-             from recipe_ingredient i join planned_meal m on m.recipe_id = i.recipe_id
-             where m.household_id = $1 and m.date between $2 and $3 and not i.skip`,
+             from recipe_ingredient i
+             -- Each recipe's ingredients once, even when it's planned more than once this week.
+             where i.recipe_id in (select m.recipe_id from planned_meal m
+                                   where m.household_id = $1 and m.date between $2 and $3)
+               and not i.skip`,
       params: [householdId, list.week_start, addDays(list.week_start, 6)],
     },
     {

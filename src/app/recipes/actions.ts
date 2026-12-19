@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireHousehold } from "@/lib/household";
-import { setMeal } from "@/lib/plan";
+import { addMeal } from "@/lib/plan";
 import { rememberPlacement } from "@/lib/items";
 import {
   deleteRecipe as deleteRecipeRow, saveRecipe as saveRecipeRow, setFavorite, setIngredientSkip, updateRecipe as updateRecipeRow,
@@ -54,8 +54,9 @@ export async function saveRecipe(formData: FormData) {
   revalidatePath("/recipes");
   const planDate = String(formData.get("plan_date") ?? "");
   if (isValidDate(planDate)) {
-    await setMeal(household.id, planDate, { recipe_id: id, free_text: null });
+    await addMeal(household.id, planDate, { recipe_id: id, free_text: null });
     revalidatePath("/week");
+    revalidatePath("/list");
     redirect(`/week?start=${weekStart(planDate)}`);
   }
   redirect(`/recipes/${id}`);
@@ -81,8 +82,10 @@ export async function addToDay(formData: FormData) {
   const { household } = await requireHousehold();
   const date = String(formData.get("date"));
   if (!isValidDate(date)) return;
-  await setMeal(household.id, date, { recipe_id: String(formData.get("id")), free_text: null });
+  // Joins whatever is already planned that day.
+  await addMeal(household.id, date, { recipe_id: String(formData.get("id")), free_text: null });
   revalidatePath("/week");
+  revalidatePath("/list");
   redirect(`/week?start=${weekStart(date)}`);
 }
 
