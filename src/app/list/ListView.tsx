@@ -314,7 +314,7 @@ function Tile({
         }`}
       >
         <span className="flex items-start justify-between gap-1">
-          <FoodPicture name={line.item.name} section={section} size={38} dim={inCart} />
+          <FoodPicture name={line.item.name} section={section} size={34} dim={inCart} />
           <span className="flex h-5 items-center gap-1">
             {have ? (
               <Icon name="check" size={20} label="Have it" />
