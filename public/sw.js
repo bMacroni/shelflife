@@ -1,6 +1,6 @@
 // Shelf Life service worker: keeps the grocery list and Shop mode opening in a store with weak or no signal.
 // Pages: try the network first (up to 4 seconds), then fall back to the last copy saved on this phone.
-// Built files (/_next/static) never change once deployed, so they come from the saved copy first.
+// Built files (/_next/static) and grocery pictures (/food) never change once deployed, so they come from the saved copy first.
 // Check-offs made with no signal wait in the page itself (see ShopMode) and are sent when the signal returns.
 
 const VERSION = "v4"; // a new version clears the older saved copies when it takes over
@@ -37,7 +37,12 @@ self.addEventListener("fetch", (event) => {
   // features such as the share target.
   if (url.pathname === "/manifest.webmanifest") return;
 
-  if (url.pathname.startsWith("/_next/static/") || /^\/icon[^/]*\.(svg|png)$/.test(url.pathname)) {
+  // Grocery pictures (public/food) are kept too, so the list shows them in a store with no signal.
+  if (
+    url.pathname.startsWith("/_next/static/") ||
+    url.pathname.startsWith("/food/") ||
+    /^\/icon[^/]*\.(svg|png)$/.test(url.pathname)
+  ) {
     event.respondWith(cacheFirst(request));
     return;
   }

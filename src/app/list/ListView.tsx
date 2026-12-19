@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
+import { FoodPicture } from "@/components/FoodPicture";
 import { Icon } from "@/components/Icon";
 import { LineSheet, useLongPress } from "@/components/LineSheet";
 import { useLiveList } from "@/components/useLiveList";
@@ -156,12 +157,14 @@ export function ListView({
         <Tile
           key={line.id}
           line={line}
+          section={sectionNames.get(line.section_id ?? "")}
           onTap={() => (line.checked && !line.have_it ? uncheck(line) : mark(line, !line.have_it))}
           onHold={() => setMenu(line)}
         />
       ))}
     </ul>
   );
+  const sectionNames = new Map(layout.sections.map((s) => [s.id, s.name]));
   const sectionTone = (id: string) => SECTION_TONES[Math.max(0, layout.sections.findIndex((s) => s.id === id)) % SECTION_TONES.length];
   const storeTone = (id: string) => STORE_TONES[Math.max(0, layout.stores.findIndex((s) => s.id === id)) % STORE_TONES.length];
 
@@ -276,19 +279,31 @@ export function ListView({
 }
 
 /** One item as a tile. Tap: have it (or put it back; out of the cart if it's in it). Hold: the item's options. */
-function Tile({ line, onTap, onHold }: { line: ListLine; onTap: () => void; onHold: () => void }) {
+function Tile({
+  line,
+  section,
+  onTap,
+  onHold,
+}: {
+  line: ListLine;
+  section?: string;
+  onTap: () => void;
+  onHold: () => void;
+}) {
   const press = useLongPress(onHold);
   const have = line.have_it;
   // Checked off in Shop mode, on either phone.
   const inCart = line.checked && !have;
   const guessed = !line.item.confirmed && line.item.source === "ai";
+  // A label under the name ("In cart", "Last week") leaves room for one line of name next to the picture.
+  const labelled = inCart || (!have && line.from_last_week);
   return (
     <li className="select-none">
       <button
         {...press}
         onClick={() => !press.wasLongPress() && onTap()}
         aria-pressed={have || inCart}
-        className={`relative flex aspect-square w-full flex-col justify-between rounded-[1.25rem] p-3 text-left transition-colors active:scale-95 ${
+        className={`relative flex aspect-square w-full flex-col justify-between overflow-hidden rounded-[1.25rem] p-2.5 text-left transition-colors active:scale-95 ${
           have
             ? "bg-brand text-night"
             : inCart
@@ -298,20 +313,23 @@ function Tile({ line, onTap, onHold }: { line: ListLine; onTap: () => void; onHo
               : "bg-surface"
         }`}
       >
-        <span className="flex h-5 items-center justify-end gap-1">
-          {have ? (
-            <Icon name="check" size={20} label="Have it" />
-          ) : inCart ? (
-            <Icon name="cart" size={20} className="text-brand" label="In cart" />
-          ) : (
-            <>
-              {guessed && <Icon name="alert" size={16} className="text-amber" label="Guessed placement" />}
-              {line.origin === "staple" && <Icon name="repeat" size={16} className="text-stone-500" label="Staple" />}
-            </>
-          )}
+        <span className="flex items-start justify-between gap-1">
+          <FoodPicture name={line.item.name} section={section} size={38} dim={inCart} />
+          <span className="flex h-5 items-center gap-1">
+            {have ? (
+              <Icon name="check" size={20} label="Have it" />
+            ) : inCart ? (
+              <Icon name="cart" size={20} className="text-brand" label="In cart" />
+            ) : (
+              <>
+                {guessed && <Icon name="alert" size={16} className="text-amber" label="Guessed placement" />}
+                {line.origin === "staple" && <Icon name="repeat" size={16} className="text-stone-500" label="Staple" />}
+              </>
+            )}
+          </span>
         </span>
         <span>
-          <span className={`line-clamp-3 text-[15px] font-bold leading-tight ${have || inCart ? "line-through decoration-2" : ""}`}>
+          <span className={`${labelled ? "line-clamp-1" : "line-clamp-2"} text-[15px] font-bold leading-tight ${have || inCart ? "line-through decoration-2" : ""}`}>
             {line.item.name}
           </span>
           {line.quantity_text && (
