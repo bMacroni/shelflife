@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { FoodPicture } from "@/components/FoodPicture";
 import { Icon } from "@/components/Icon";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LineSheet, useLongPress } from "@/components/LineSheet";
@@ -248,6 +249,7 @@ export function ShopMode({
                     <ShopRow
                       key={line.id}
                       line={line}
+                      section={section.name}
                       otherStoreName={otherStore?.name ?? (otherStores.length > 1 ? "another store" : undefined)}
                       onToggle={() => toggle(line)}
                       onMove={() => (otherStore ? moveToOther(line) : setEditing(line))}
@@ -277,12 +279,14 @@ export function ShopMode({
 
 function ShopRow({
   line,
+  section,
   otherStoreName,
   onToggle,
   onMove,
   onEdit,
 }: {
   line: ListLine;
+  section?: string;
   otherStoreName?: string;
   onToggle: () => void;
   onMove: () => void;
@@ -292,7 +296,7 @@ function ShopRow({
   return (
     <li className={`flex select-none items-center rounded-2xl ${line.checked ? "bg-night border-2 border-stone-200" : "bg-surface"}`}>
       <button
-        className="flex min-h-16 flex-1 items-center gap-4 px-4 py-3 text-left"
+        className="flex min-h-16 flex-1 items-center gap-3 px-4 py-3 text-left"
         {...press}
         onClick={() => !press.wasLongPress() && onToggle()}
         aria-pressed={line.checked}
@@ -305,6 +309,7 @@ function ShopRow({
         >
           {line.checked && <Icon name="check" size={22} />}
         </span>
+        <FoodPicture name={line.item.name} section={section} size={40} dim={line.checked} />
         <span className={`text-lg font-bold leading-tight ${line.checked ? "font-normal text-stone-400 line-through" : ""}`}>
           {line.item.name}
           {line.quantity_text && <span className="text-stone-500">, {line.quantity_text}</span>}

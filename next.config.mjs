@@ -1,6 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   images: { unoptimized: true },
+  // Grocery pictures rarely change: let phones keep them for 30 days instead of asking again on every visit.
+  async headers() {
+    return [{ source: "/food/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=2592000" }] }];
+  },
   experimental: {
     // Keep pages the phone already opened for 30 seconds, so going back to a tab is instant.
     // Changes still show: saving anything clears this, the List tab's live connection catches up the
