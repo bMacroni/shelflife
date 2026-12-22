@@ -6,7 +6,7 @@ import { requireHousehold } from "@/lib/household";
 import { addMeal } from "@/lib/plan";
 import { rememberPlacement } from "@/lib/items";
 import {
-  deleteRecipe as deleteRecipeRow, saveRecipe as saveRecipeRow, setFavorite, setIngredientSkip, updateRecipe as updateRecipeRow,
+  deleteRecipe as deleteRecipeRow, saveRecipe as saveRecipeRow, setFavorite, setIngredientSkip, setZeroEffort, updateRecipe as updateRecipeRow,
 } from "@/lib/recipes";
 import type { Recipe, RecipeStepRow } from "@/lib/types";
 import { isValidDate, weekStart } from "@/lib/week";
@@ -48,6 +48,7 @@ export async function saveRecipe(formData: FormData) {
     steps,
     import_method: METHODS.includes(method) ? method : "manual",
     needs_review: lines.length === 0,
+    zero_effort: formData.get("zero_effort") === "on",
     ingredient_lines: lines,
   });
 
@@ -68,6 +69,16 @@ export async function toggleFavorite(formData: FormData) {
   await setFavorite(household.id, id, formData.get("favorite") !== "true");
   revalidatePath(`/recipes/${id}`);
   revalidatePath("/recipes");
+}
+
+/** Put a recipe in the Zero Effort group (low energy dinners), or take it out. */
+export async function toggleZeroEffort(formData: FormData) {
+  const { household } = await requireHousehold();
+  const id = String(formData.get("id"));
+  await setZeroEffort(household.id, id, formData.get("zero_effort") !== "true");
+  revalidatePath(`/recipes/${id}`);
+  revalidatePath("/recipes");
+  revalidatePath("/week");
 }
 
 export async function deleteRecipe(formData: FormData) {
@@ -101,6 +112,7 @@ export async function updateRecipe(formData: FormData) {
     title: String(formData.get("title") ?? "").trim() || "Untitled recipe",
     servings: intOrNull(formData.get("servings")),
     steps: stepsFromLines(String(formData.get("steps_text") ?? "").split("\n")),
+    zero_effort: formData.get("zero_effort") === "on",
     ingredient_lines: lines,
   });
   if (!saved) redirect("/recipes");
