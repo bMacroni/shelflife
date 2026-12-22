@@ -33,6 +33,7 @@ export default async function EditRecipePage({ params }: { params: Promise<{ id:
           import_method: recipe.import_method,
           needs_review: recipe.needs_review,
           zero_effort: recipe.zero_effort,
+          kids_choice: recipe.kids_choice,
           message: null,
         }}
       />

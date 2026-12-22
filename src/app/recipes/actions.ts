@@ -6,7 +6,7 @@ import { requireHousehold } from "@/lib/household";
 import { addMeal } from "@/lib/plan";
 import { rememberPlacement } from "@/lib/items";
 import {
-  deleteRecipe as deleteRecipeRow, saveRecipe as saveRecipeRow, setFavorite, setIngredientSkip, setZeroEffort, updateRecipe as updateRecipeRow,
+  deleteRecipe as deleteRecipeRow, saveRecipe as saveRecipeRow, setFavorite, setIngredientSkip, setKidsChoice, setZeroEffort, updateRecipe as updateRecipeRow,
 } from "@/lib/recipes";
 import type { Recipe, RecipeStepRow } from "@/lib/types";
 import { isValidDate, weekStart } from "@/lib/week";
@@ -49,6 +49,7 @@ export async function saveRecipe(formData: FormData) {
     import_method: METHODS.includes(method) ? method : "manual",
     needs_review: lines.length === 0,
     zero_effort: formData.get("zero_effort") === "on",
+    kids_choice: formData.get("kids_choice") === "on",
     ingredient_lines: lines,
   });
 
@@ -76,6 +77,16 @@ export async function toggleZeroEffort(formData: FormData) {
   const { household } = await requireHousehold();
   const id = String(formData.get("id"));
   await setZeroEffort(household.id, id, formData.get("zero_effort") !== "true");
+  revalidatePath(`/recipes/${id}`);
+  revalidatePath("/recipes");
+  revalidatePath("/week");
+}
+
+/** Put a recipe in the Kid's Choice group (the kids like it and eat it), or take it out. */
+export async function toggleKidsChoice(formData: FormData) {
+  const { household } = await requireHousehold();
+  const id = String(formData.get("id"));
+  await setKidsChoice(household.id, id, formData.get("kids_choice") !== "true");
   revalidatePath(`/recipes/${id}`);
   revalidatePath("/recipes");
   revalidatePath("/week");
@@ -113,6 +124,7 @@ export async function updateRecipe(formData: FormData) {
     servings: intOrNull(formData.get("servings")),
     steps: stepsFromLines(String(formData.get("steps_text") ?? "").split("\n")),
     zero_effort: formData.get("zero_effort") === "on",
+    kids_choice: formData.get("kids_choice") === "on",
     ingredient_lines: lines,
   });
   if (!saved) redirect("/recipes");

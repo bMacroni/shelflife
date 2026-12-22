@@ -34,6 +34,8 @@ export type Recipe = {
   favorite: boolean;
   /** A low energy dinner, kept in the Zero Effort group. */
   zero_effort: boolean;
+  /** A meal the kids like and eat, kept in the Kid's Choice group. */
+  kids_choice: boolean;
 };
 
 export type RecipeIngredient = {

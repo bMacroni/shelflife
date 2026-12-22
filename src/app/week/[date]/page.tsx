@@ -17,16 +17,20 @@ export default async function DayPage({
 }) {
   const { date } = await params;
   const { q, group } = await searchParams;
-  const zeroOnly = group === "zero";
+  // The day picker can show only one group: Zero Effort dinners or the kids' picks.
+  const filter = group === "zero" || group === "kids" ? group : null;
+  const zeroOnly = filter === "zero";
+  const kidsOnly = filter === "kids";
   if (!isValidDate(date)) notFound();
   const { household } = await requireHousehold();
   const [meals, recipes] = await Promise.all([
     loadDayMeals(household.id, date),
-    query<{ id: string; title: string; favorite: boolean; zero_effort: boolean }>(
-      `select id, title, favorite, zero_effort from recipe
-       where household_id = $1 and ($2::text is null or title ilike '%' || $2 || '%') and (not $3 or zero_effort)
-       order by favorite desc, created_at desc limit $4`,
-      [household.id, q?.trim() || null, zeroOnly, zeroOnly ? 200 : 30],
+    query<{ id: string; title: string; favorite: boolean; zero_effort: boolean; kids_choice: boolean }>(
+      `select id, title, favorite, zero_effort, kids_choice from recipe
+       where household_id = $1 and ($2::text is null or title ilike '%' || $2 || '%')
+         and (not $3 or zero_effort) and (not $4 or kids_choice)
+       order by favorite desc, created_at desc limit $5`,
+      [household.id, q?.trim() || null, zeroOnly, kidsOnly, filter ? 200 : 30],
     ),
   ]);
   const planned = meals.length > 0;
@@ -71,25 +75,33 @@ export default async function DayPage({
 
       <section className="mb-6">
         <h2 className="mb-2 font-semibold">Pick a saved recipe</h2>
-        <div className="mb-2 flex gap-2" role="group" aria-label="Which recipes">
+        <div className="mb-2 flex gap-2 overflow-x-auto" role="group" aria-label="Which recipes">
           <Link
             href={`/week/${date}${q ? `?q=${encodeURIComponent(q)}` : ""}`}
-            aria-current={!zeroOnly ? "true" : undefined}
-            className={`btn px-4 text-sm ${!zeroOnly ? "bg-brand text-night" : "border-2 border-stone-300 bg-surface text-ink"}`}
+            aria-current={!filter ? "true" : undefined}
+            className={`btn whitespace-nowrap px-4 text-sm ${!filter ? "bg-brand text-night" : "border-2 border-stone-300 bg-surface text-ink"}`}
           >
             All
           </Link>
           <Link
             href={`/week/${date}?group=zero${q ? `&q=${encodeURIComponent(q)}` : ""}`}
             aria-current={zeroOnly ? "true" : undefined}
-            className={`btn px-4 text-sm ${zeroOnly ? "bg-amber text-night" : "border-2 border-stone-300 bg-surface text-ink"}`}
+            className={`btn whitespace-nowrap px-4 text-sm ${zeroOnly ? "bg-amber text-night" : "border-2 border-stone-300 bg-surface text-ink"}`}
           >
             <Icon name="bolt" size={16} filled={zeroOnly} />
             Zero Effort
           </Link>
+          <Link
+            href={`/week/${date}?group=kids${q ? `&q=${encodeURIComponent(q)}` : ""}`}
+            aria-current={kidsOnly ? "true" : undefined}
+            className={`btn whitespace-nowrap px-4 text-sm ${kidsOnly ? "bg-pink text-night" : "border-2 border-stone-300 bg-surface text-ink"}`}
+          >
+            <Icon name="heart" size={16} filled={kidsOnly} />
+            Kid&apos;s Choice
+          </Link>
         </div>
         <form className="mb-2">
-          {zeroOnly && <input type="hidden" name="group" value="zero" />}
+          {filter && <input type="hidden" name="group" value={filter} />}
           <input name="q" defaultValue={q} placeholder="Search recipes" className="input" />
         </form>
         {recipes.length === 0 ? (
@@ -98,6 +110,8 @@ export default async function DayPage({
               ? "No recipes match."
               : zeroOnly
                 ? "No Zero Effort dinners yet. Tap Zero Effort on a recipe to keep it here."
+                : kidsOnly
+                  ? "No Kid's Choice meals yet. Tap Kid's Choice on a recipe to keep it here."
                 : "No saved recipes yet. Paste a link above to start."}
           </p>
         ) : (
@@ -110,6 +124,7 @@ export default async function DayPage({
                   <button className="flex min-h-12 w-full items-center gap-2 px-4 py-3 text-left">
                     {r.favorite && <Icon name="star" size={16} filled label="Favorite" className="text-brand" />}
                     {r.zero_effort && <Icon name="bolt" size={16} filled label="Zero Effort" className="text-amber" />}
+                    {r.kids_choice && <Icon name="heart" size={16} filled label="Kid's Choice" className="text-pink" />}
                     {r.title}
                   </button>
                 </form>

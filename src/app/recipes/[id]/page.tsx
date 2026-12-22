@@ -5,7 +5,7 @@ import { Page } from "@/components/TabBar";
 import { requireHousehold } from "@/lib/household";
 import { getRecipe } from "@/lib/recipes";
 import { addDays, DAY_NAMES, formatShortDate, todayIn, weekDates, weekStart } from "@/lib/week";
-import { addToDay, deleteRecipe, toggleFavorite, toggleZeroEffort } from "../actions";
+import { addToDay, deleteRecipe, toggleFavorite, toggleKidsChoice, toggleZeroEffort } from "../actions";
 import { ScaledIngredients } from "./ScaledIngredients";
 
 export default async function RecipeDetail({
@@ -56,6 +56,17 @@ export default async function RecipeDetail({
           >
             <Icon name="bolt" size={18} filled={recipe.zero_effort} />
             Zero Effort
+          </button>
+        </form>
+        <form action={toggleKidsChoice}>
+          <input type="hidden" name="id" value={recipe.id} />
+          <input type="hidden" name="kids_choice" value={String(recipe.kids_choice)} />
+          <button
+            className={recipe.kids_choice ? "btn bg-pink text-night active:opacity-80" : "btn-secondary"}
+            aria-pressed={recipe.kids_choice}
+          >
+            <Icon name="heart" size={18} filled={recipe.kids_choice} />
+            Kid&apos;s Choice
           </button>
         </form>
         <Link href={`/recipes/${recipe.id}/edit`} className="btn-secondary">

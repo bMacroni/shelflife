@@ -91,6 +91,9 @@ create table if not exists recipe (
 -- Zero Effort: the family's low energy dinners, kept together on the Recipes tab and the day picker.
 alter table recipe add column if not exists zero_effort boolean not null default false;
 
+-- Kid's Choice: meals the kids like and eat, kept together on the Recipes tab and the day picker.
+alter table recipe add column if not exists kids_choice boolean not null default false;
+
 create table if not exists recipe_ingredient (
   id uuid primary key default gen_random_uuid(),
   recipe_id uuid not null references recipe on delete cascade,
