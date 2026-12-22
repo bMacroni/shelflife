@@ -13,6 +13,12 @@ export default function MorePage() {
           </Link>
         </li>
         <li>
+          <Link href="/more/supplies" className="block px-4 py-4 font-medium">
+            Household supplies
+            <span className="block text-sm font-normal text-stone-500">Diapers, wipes, dish soap: on the list when they run low</span>
+          </Link>
+        </li>
+        <li>
           <Link href="/more/stores" className="block px-4 py-4 font-medium">
             Stores
             <span className="block text-sm font-normal text-stone-500">Add a store, and put its sections in the order you walk them</span>

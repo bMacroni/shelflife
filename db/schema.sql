@@ -71,6 +71,12 @@ create table if not exists item (
   unique (household_id, normalized_name)
 );
 
+-- Household supplies (diapers, wipes, dish soap): bought when they run low, not every week.
+-- How long each lasts is learned from the weeks it was checked off on the list.
+alter table item add column if not exists household_supply boolean not null default false;
+-- "Not yet" on a "probably due" suggestion hides it until this list week.
+alter table item add column if not exists supply_snoozed_until date;
+
 create table if not exists recipe (
   id uuid primary key default gen_random_uuid(),
   household_id uuid not null references household on delete cascade,
