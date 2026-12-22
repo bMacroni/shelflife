@@ -26,6 +26,8 @@ export default async function NewRecipePage({
           needs_review: false,
           // Opened from the Zero Effort group: the new recipe starts in it.
           zero_effort: group === "zero",
+          // Opened from the Kid's Choice group: the new recipe starts in it.
+          kids_choice: group === "kids",
           message: null,
         }}
       />

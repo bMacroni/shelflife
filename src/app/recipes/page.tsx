@@ -9,7 +9,16 @@ const GROUPS: { key: string; group: RecipeGroup; label: string }[] = [
   { key: "", group: "all", label: "All" },
   { key: "fav", group: "favorites", label: "Favorites" },
   { key: "zero", group: "zero_effort", label: "Zero Effort" },
+  { key: "kids", group: "kids_choice", label: "Kid's Choice" },
 ];
+
+// Each group's color when its tab is picked, and its icon.
+const TONE: Record<RecipeGroup, string> = {
+  all: "bg-brand text-night",
+  favorites: "bg-brand text-night",
+  zero_effort: "bg-amber text-night",
+  kids_choice: "bg-pink text-night",
+};
 
 export default async function RecipesPage({
   searchParams,
@@ -50,7 +59,7 @@ export default async function RecipesPage({
       <nav className="mb-3 flex gap-2 overflow-x-auto" aria-label="Recipe groups">
         {GROUPS.map((g) => {
           const on = g === active;
-          const tone = g.group === "zero_effort" ? "bg-amber text-night" : "bg-brand text-night";
+          const tone = TONE[g.group];
           return (
             <Link
               key={g.key}
@@ -60,6 +69,7 @@ export default async function RecipesPage({
             >
               {g.group === "favorites" && <Icon name="star" size={16} filled={on} />}
               {g.group === "zero_effort" && <Icon name="bolt" size={16} filled={on} />}
+              {g.group === "kids_choice" && <Icon name="heart" size={16} filled={on} />}
               {g.label}
             </Link>
           );
@@ -67,6 +77,9 @@ export default async function RecipesPage({
       </nav>
       {active.group === "zero_effort" && (
         <p className="mb-3 text-sm text-stone-500">Low energy dinners for the nights you have nothing left.</p>
+      )}
+      {active.group === "kids_choice" && (
+        <p className="mb-3 text-sm text-stone-500">Meals the kids like and actually eat.</p>
       )}
       <form className="mb-4 flex gap-2">
         {active.key && <input type="hidden" name="group" value={active.key} />}
@@ -80,6 +93,14 @@ export default async function RecipesPage({
           <p className="text-stone-500">
             No Zero Effort dinners yet. Open a recipe and tap <strong>Zero Effort</strong> to keep it here, or{" "}
             <Link href="/recipes/new?group=zero" className="text-brand underline">
+              add one by hand
+            </Link>
+            .
+          </p>
+        ) : active.group === "kids_choice" ? (
+          <p className="text-stone-500">
+            No Kid&apos;s Choice meals yet. Open a recipe and tap <strong>Kid&apos;s Choice</strong> to keep it here, or{" "}
+            <Link href="/recipes/new?group=kids" className="text-brand underline">
               add one by hand
             </Link>
             .
@@ -106,6 +127,9 @@ export default async function RecipesPage({
                   {r.favorite && <Icon name="star" size={14} filled label="Favorite" className="mr-1 inline align-[-2px] text-brand" />}
                   {r.zero_effort && (
                     <Icon name="bolt" size={14} filled label="Zero Effort" className="mr-1 inline align-[-2px] text-amber" />
+                  )}
+                  {r.kids_choice && (
+                    <Icon name="heart" size={14} filled label="Kid's Choice" className="mr-1 inline align-[-2px] text-pink" />
                   )}
                   {r.title}
                   {r.needs_review && <span className="ml-1 text-amber-700">· needs ingredients</span>}

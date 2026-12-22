@@ -17,6 +17,7 @@ export type NewRecipe = {
   import_method: Recipe["import_method"];
   needs_review: boolean;
   zero_effort: boolean;
+  kids_choice: boolean;
   ingredient_lines: string[];
 };
 
@@ -35,6 +36,7 @@ export async function saveRecipe(householdId: string, r: NewRecipe): Promise<str
     if (existing) {
       // Saving a link that's already saved: a Zero Effort tick still lands on the saved recipe.
       if (r.zero_effort) await setZeroEffort(householdId, existing, true);
+      if (r.kids_choice) await setKidsChoice(householdId, existing, true);
       return existing;
     }
   }
@@ -42,11 +44,11 @@ export async function saveRecipe(householdId: string, r: NewRecipe): Promise<str
   await transaction([
     {
       text: `insert into recipe (id, household_id, title, source_url, image_url, servings, prep_min, cook_min, steps,
-                                 import_method, needs_review, zero_effort)
-             values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12)`,
+                                 import_method, needs_review, zero_effort, kids_choice)
+             values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13)`,
       params: [
         id, householdId, r.title, r.source_url, r.image_url, r.servings, r.prep_min, r.cook_min,
-        JSON.stringify(r.steps), r.import_method, r.needs_review, r.zero_effort,
+        JSON.stringify(r.steps), r.import_method, r.needs_review, r.zero_effort, r.kids_choice,
       ],
     },
     ...(await ingredientInserts(householdId, id, r.ingredient_lines)),
@@ -84,6 +86,7 @@ export type RecipeEdit = {
   servings: number | null;
   steps: RecipeStepRow[];
   zero_effort: boolean;
+  kids_choice: boolean;
   ingredient_lines: string[];
 };
 
@@ -102,10 +105,12 @@ export async function updateRecipe(householdId: string, id: string, r: RecipeEdi
   const skipped = new Set(skippedRows.map((r) => r.original_text));
   await transaction([
     {
-      text: `update recipe set title = $3, servings = $4, steps = $5::jsonb, needs_review = $6, zero_effort = $7
+      text: `update recipe set title = $3, servings = $4, steps = $5::jsonb, needs_review = $6, zero_effort = $7,
+                 kids_choice = $8
              where id = $1 and household_id = $2`,
       params: [
         id, householdId, r.title, r.servings, JSON.stringify(r.steps), r.ingredient_lines.length === 0, r.zero_effort,
+        r.kids_choice,
       ],
     },
     { text: "delete from recipe_ingredient where recipe_id = $1", params: [id] },
@@ -148,23 +153,27 @@ export async function getRecipe(householdId: string, id: string) {
   return { ...recipe, ingredients };
 }
 
-/** Which group of recipes to show: everything, the favorites, or the Zero Effort dinners. */
-export type RecipeGroup = "all" | "favorites" | "zero_effort";
+/** Which group of recipes to show: everything, the favorites, the Zero Effort dinners or the kids' picks. */
+export type RecipeGroup = "all" | "favorites" | "zero_effort" | "kids_choice";
 
 export async function listRecipes(
   householdId: string,
   opts: { search?: string; group?: RecipeGroup; limit?: number } = {},
 ) {
   const group = opts.group ?? "all";
-  return query<Pick<Recipe, "id" | "title" | "image_url" | "favorite" | "needs_review" | "zero_effort">>(
-    `select id, title, image_url, favorite, needs_review, zero_effort from recipe
+  return query<Pick<Recipe, "id" | "title" | "image_url" | "favorite" | "needs_review" | "zero_effort" | "kids_choice">>(
+    `select id, title, image_url, favorite, needs_review, zero_effort, kids_choice from recipe
      where household_id = $1
        and ($2::text is null or title ilike '%' || $2 || '%')
        and (not $3 or favorite)
        and (not $4 or zero_effort)
+       and (not $5 or kids_choice)
      order by favorite desc, created_at desc
-     limit $5`,
-    [householdId, opts.search?.trim() || null, group === "favorites", group === "zero_effort", opts.limit ?? 500],
+     limit $6`,
+    [
+      householdId, opts.search?.trim() || null, group === "favorites", group === "zero_effort", group === "kids_choice",
+      opts.limit ?? 500,
+    ],
   );
 }
 
@@ -175,6 +184,11 @@ export async function setFavorite(householdId: string, id: string, favorite: boo
 /** Put a recipe in the Zero Effort group, or take it out. */
 export async function setZeroEffort(householdId: string, id: string, zeroEffort: boolean) {
   await query("update recipe set zero_effort = $3 where id = $1 and household_id = $2", [id, householdId, zeroEffort]);
+}
+
+/** Put a recipe in the Kid's Choice group (the kids like it and eat it), or take it out. */
+export async function setKidsChoice(householdId: string, id: string, kidsChoice: boolean) {
+  await query("update recipe set kids_choice = $3 where id = $1 and household_id = $2", [id, householdId, kidsChoice]);
 }
 
 /** Deletes a recipe. Days that used it keep their slot as a typed meal. */

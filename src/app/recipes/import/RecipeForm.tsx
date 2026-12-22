@@ -11,6 +11,8 @@ export type FormPreview = Omit<Preview, "import_method"> & {
   import_method: Preview["import_method"] | "manual";
   /** Starts the Zero Effort box ticked (a saved Zero Effort recipe, or "add one" from the Zero Effort group). */
   zero_effort?: boolean;
+  /** Starts the Kid's Choice box ticked (a saved Kid's Choice recipe, or "add one" from the Kid's Choice group). */
+  kids_choice?: boolean;
 };
 
 /** The editable preview shown before saving, for an imported link or pasted text. */
@@ -63,6 +65,21 @@ export function RecipeForm({
             Zero Effort
           </span>
           <span className="block text-sm text-stone-500">A low energy dinner. Keeps it with the others on the Recipes tab.</span>
+        </span>
+      </label>
+      <label className="card flex min-h-12 cursor-pointer items-center gap-3 px-5 py-3">
+        <input
+          type="checkbox"
+          name="kids_choice"
+          defaultChecked={Boolean(preview.kids_choice)}
+          className="h-5 w-5 shrink-0 accent-pink"
+        />
+        <span className="flex-1">
+          <span className="flex items-center gap-1 font-medium">
+            <Icon name="heart" size={18} filled className="text-pink" />
+            Kid&apos;s Choice
+          </span>
+          <span className="block text-sm text-stone-500">The kids like it and eat it. Keeps it with the others on the Recipes tab.</span>
         </span>
       </label>
       <label className="block text-sm font-medium">
