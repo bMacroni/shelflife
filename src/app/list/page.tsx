@@ -3,7 +3,10 @@ import { Icon } from "@/components/Icon";
 import { Page } from "@/components/TabBar";
 import { requireHousehold } from "@/lib/household";
 import { ensureList, loadListScreen, rebuildList } from "@/lib/list";
+import { listSupplies } from "@/lib/supplies";
+import { describeDue } from "@/lib/supply-pace";
 import { addDays, formatWeekRange, isValidDate, listWeekFor, todayIn, weekStart } from "@/lib/week";
+import { notYet, runningLow } from "../more/supplies/actions";
 import { addOneOff } from "./actions";
 import { ListView } from "./ListView";
 
@@ -19,6 +22,9 @@ export default async function ListPage({ searchParams }: { searchParams: Promise
   const { version, lines: allLines, layout, carried } = await loadListScreen(household.id, list);
   const lines = allLines.map((l) => ({ ...l, from_last_week: l.origin === "one_off" && carried.has(l.item_id) }));
   const mealTitles = Object.fromEntries(meals.map((m) => [m.id, m.recipe?.title ?? m.free_text ?? ""]));
+  // Household supplies that are probably running out, suggested on this week's list only.
+  // After the list is rebuilt, so a supply that a recipe or staple just added isn't suggested too.
+  const due = week === currentWeek ? (await listSupplies(household.id, week)).filter((s) => s.suggest) : [];
 
   return (
     <Page title="List" tone="pink">
@@ -48,6 +54,34 @@ export default async function ListPage({ searchParams }: { searchParams: Promise
           <Icon name="plus" size={24} />
         </button>
       </form>
+      {due.length > 0 && (
+        <section className="card mb-6 p-4" aria-label="Probably due">
+          <div className="mb-2 flex items-baseline justify-between gap-3">
+            <h2 className="font-display text-lg font-extrabold uppercase text-amber-500">Probably due</h2>
+            <Link href="/more/supplies" className="text-sm text-stone-500 underline">
+              Household supplies
+            </Link>
+          </div>
+          <ul className="divide-y divide-stone-100">
+            {due.map((s) => (
+              <li key={s.item.id} className="flex flex-wrap items-center gap-2 py-3">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">{s.item.name}</p>
+                  <p className="text-sm text-stone-500">{describeDue(s.pace)}</p>
+                </div>
+                <form action={notYet}>
+                  <input type="hidden" name="item_id" value={s.item.id} />
+                  <button className="btn-secondary text-sm">Not yet</button>
+                </form>
+                <form action={runningLow}>
+                  <input type="hidden" name="item_id" value={s.item.id} />
+                  <button className="btn-primary text-sm">Add</button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <ListView listId={list.id} version={version} lines={lines} carriedIds={[...carried]} layout={layout} mealTitles={mealTitles} week={week} />
     </Page>
   );
