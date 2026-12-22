@@ -32,6 +32,8 @@ export type Recipe = {
   import_method: "jsonld" | "microdata" | "ai" | "manual" | "link_only";
   needs_review: boolean;
   favorite: boolean;
+  /** A low energy dinner, kept in the Zero Effort group. */
+  zero_effort: boolean;
 };
 
 export type RecipeIngredient = {

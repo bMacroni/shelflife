@@ -1,12 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { Icon } from "@/components/Icon";
 import { useState } from "react";
 import type { ImportPreview as Preview } from "@/app/api/import/route";
 import { saveRecipe, updateRecipe } from "../actions";
 import { stepsToLines } from "@/lib/recipe-text";
 
-export type FormPreview = Omit<Preview, "import_method"> & { import_method: Preview["import_method"] | "manual" };
+export type FormPreview = Omit<Preview, "import_method"> & {
+  import_method: Preview["import_method"] | "manual";
+  /** Starts the Zero Effort box ticked (a saved Zero Effort recipe, or "add one" from the Zero Effort group). */
+  zero_effort?: boolean;
+};
 
 /** The editable preview shown before saving, for an imported link or pasted text. */
 export function RecipeForm({
@@ -44,6 +49,21 @@ export function RecipeForm({
       <label className="block text-sm font-medium">
         Servings
         <input name="servings" type="number" min={1} defaultValue={preview.servings ?? ""} className="input mt-1" />
+      </label>
+      <label className="card flex min-h-12 cursor-pointer items-center gap-3 px-5 py-3">
+        <input
+          type="checkbox"
+          name="zero_effort"
+          defaultChecked={Boolean(preview.zero_effort)}
+          className="h-5 w-5 shrink-0 accent-amber"
+        />
+        <span className="flex-1">
+          <span className="flex items-center gap-1 font-medium">
+            <Icon name="bolt" size={18} filled className="text-amber" />
+            Zero Effort
+          </span>
+          <span className="block text-sm text-stone-500">A low energy dinner. Keeps it with the others on the Recipes tab.</span>
+        </span>
       </label>
       <label className="block text-sm font-medium">
         Ingredients, one per line
