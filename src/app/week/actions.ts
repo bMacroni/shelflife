@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireHousehold } from "@/lib/household";
 import { addMeal, copyWeek, moveMeal, removeMeal, setServings } from "@/lib/plan";
 import { addDays, isValidDate, weekStart } from "@/lib/week";
+import { cleanTemplateName, getTemplate, loadTemplateIntoWeek, saveWeekAsTemplate, weekTemplateName } from "@/lib/templates";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -88,4 +89,30 @@ export async function setServingsForm(formData: FormData) {
   const { household } = await requireHousehold();
   await setServings(household.id, id, servings);
   changed(date);
+}
+
+/** Put a week template's meals into this week. "fill" uses only empty days; "replace" clears the week first. */
+export async function loadTemplateForm(formData: FormData) {
+  const raw = String(formData.get("start"));
+  const templateId = String(formData.get("template_id") ?? "");
+  if (!isValidDate(raw) || !UUID.test(templateId)) throw new Error("Bad template");
+  const mode = formData.get("mode") === "replace" ? "replace" : "fill";
+  const start = weekStart(raw);
+  const { household } = await requireHousehold();
+  const template = await getTemplate(household.id, templateId);
+  if (!template) throw new Error("Template not found");
+  const loaded = await loadTemplateIntoWeek(household.id, templateId, start, mode);
+  changed();
+  redirect(`/week?start=${start}&loaded=${loaded}&mode=${mode}&tpl=${encodeURIComponent(template.name)}`);
+}
+
+/** Save everything planned this week as a new template, then open it in the builder. */
+export async function saveWeekTemplateForm(formData: FormData) {
+  const raw = String(formData.get("start"));
+  if (!isValidDate(raw)) throw new Error("Bad date");
+  const start = weekStart(raw);
+  const { household } = await requireHousehold();
+  const id = await saveWeekAsTemplate(household.id, start, cleanTemplateName(formData.get("name"), weekTemplateName(start)));
+  revalidatePath("/more/templates");
+  redirect(`/more/templates/${id}`);
 }

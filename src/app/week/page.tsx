@@ -8,8 +8,8 @@ import { requireHousehold } from "@/lib/household";
 import { loadWeekMeals, planVersion } from "@/lib/list";
 import { addDays, DAY_NAMES, formatShortDate, formatWeekRange, isValidDate, todayIn, weekDates, weekStart } from "@/lib/week";
 
-export default async function WeekPage({ searchParams }: { searchParams: Promise<{ start?: string; copied?: string }> }) {
-  const { start: rawStart, copied } = await searchParams;
+export default async function WeekPage({ searchParams }: { searchParams: Promise<{ start?: string; copied?: string; loaded?: string; mode?: string; tpl?: string }> }) {
+  const { start: rawStart, copied, loaded, mode, tpl } = await searchParams;
   const { household } = await requireHousehold();
   const today = todayIn(household.time_zone);
   const start = isValidDate(rawStart) ? weekStart(rawStart) : weekStart(today);
@@ -66,6 +66,15 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
             : `Copied ${copied} meal${copied === "1" ? "" : "s"} from last week into the empty days.`}
         </p>
       )}
+      {loaded !== undefined && (
+        <p className="mb-3 rounded-2xl bg-brand-light p-3 text-sm text-brand">
+          {loaded === "0"
+            ? `Nothing to add from ${tpl ?? "that template"}. Days you'd already planned stay as they are.`
+            : mode === "replace"
+              ? `Replaced this week with ${tpl ?? "the template"} (${loaded} meal${loaded === "1" ? "" : "s"}).`
+              : `Loaded ${loaded} meal${loaded === "1" ? "" : "s"} from ${tpl ?? "the template"} into the empty days.`}
+        </p>
+      )}
       <WeekDays days={days} />
       {copyable > 0 && (
         <form action={copyLastWeek} className="mt-4">
@@ -76,6 +85,10 @@ export default async function WeekPage({ searchParams }: { searchParams: Promise
           </button>
         </form>
       )}
+      <Link href={`/week/templates?start=${start}`} className="btn-secondary mt-3 w-full">
+        <Icon name="book" size={18} />
+        Templates: load one or save this week
+      </Link>
     </Page>
   );
 }
