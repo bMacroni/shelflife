@@ -7,6 +7,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useDrag } from "@/components/useDrag";
 import { moveToGroup } from "@/lib/drag";
 import { moveMealTo } from "./actions";
+import { DAY_TONES } from "@/lib/day-tones";
 
 export type DayMealRow = { id: string; title: string; image: string | null; servings?: number | null };
 
@@ -145,14 +146,3 @@ export function WeekDays({ days: initial }: { days: DayRow[] }) {
     </>
   );
 }
-
-/** Each weekday keeps its own color, Sunday first. Cobalt Tuesday takes white text; the rest take black. */
-const DAY_TONES = [
-  "bg-day-sun text-night",
-  "bg-day-mon text-night",
-  "bg-day-tue text-white",
-  "bg-day-wed text-night",
-  "bg-day-thu text-night",
-  "bg-day-fri text-night",
-  "bg-day-sat text-night",
-];

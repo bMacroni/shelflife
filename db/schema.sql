@@ -165,3 +165,25 @@ create table if not exists list_item (
   updated_at timestamptz not null default now(),
   unique (list_id, item_id)
 );
+
+-- Week templates: a named week of meals (Sunday to Saturday) to load into any week.
+create table if not exists week_template (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references household on delete cascade,
+  name text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists week_template_household_idx on week_template (household_id);
+
+create table if not exists week_template_meal (
+  id uuid primary key default gen_random_uuid(),
+  template_id uuid not null references week_template on delete cascade,
+  day smallint not null check (day between 0 and 6), -- 0 = Sunday
+  recipe_id uuid references recipe on delete cascade, -- a deleted recipe leaves the template
+  free_text text,
+  servings smallint,
+  position smallint not null default 0, -- order within the day
+  check (recipe_id is not null or free_text is not null)
+);
+create index if not exists week_template_meal_template_idx on week_template_meal (template_id, day, position);

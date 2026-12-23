@@ -13,6 +13,12 @@ export default function MorePage() {
           </Link>
         </li>
         <li>
+          <Link href="/more/templates" className="block px-4 py-4 font-medium">
+            Week templates
+            <span className="block text-sm font-normal text-stone-500">A week of dinners you can load into any week</span>
+          </Link>
+        </li>
+        <li>
           <Link href="/more/supplies" className="block px-4 py-4 font-medium">
             Household supplies
             <span className="block text-sm font-normal text-stone-500">Diapers, wipes, dish soap: on the list when they run low</span>
