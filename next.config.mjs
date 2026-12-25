@@ -10,6 +10,8 @@ const nextConfig = {
     // Changes still show: saving anything clears this, the List tab's live connection catches up the
     // moment it opens, and the Week tab checks for the other phone's changes as soon as it shows.
     staleTimes: { dynamic: 30, static: 180 },
+    // Receipt photos are shrunk on the phone to about 1 MB each, and a long receipt can take three.
+    serverActions: { bodySizeLimit: "4mb" },
   },
 };
 export default nextConfig;

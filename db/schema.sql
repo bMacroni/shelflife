@@ -187,3 +187,31 @@ create table if not exists week_template_meal (
   check (recipe_id is not null or free_text is not null)
 );
 create index if not exists week_template_meal_template_idx on week_template_meal (template_id, day, position);
+
+-- Receipts: a photo of each store's receipt is read into lines, so Shelf Life remembers what things cost.
+-- The photo itself is not kept, only what was read from it.
+create table if not exists receipt (
+  id uuid primary key default gen_random_uuid(),
+  household_id uuid not null references household on delete cascade,
+  store_id uuid references store on delete set null,
+  purchased_on date not null,
+  total_cents integer, -- as printed on the receipt, tax included
+  tax_cents integer,
+  reviewed boolean not null default false, -- someone has looked over what was read
+  created_by uuid references app_user on delete set null,
+  created_at timestamptz not null default now()
+);
+create index if not exists receipt_household_idx on receipt (household_id, purchased_on desc);
+
+create table if not exists receipt_line (
+  id uuid primary key default gen_random_uuid(),
+  receipt_id uuid not null references receipt on delete cascade,
+  position smallint not null,
+  text text not null, -- the line as printed, like "GRND BEEF 80/20"
+  price_cents integer not null, -- what the line cost, after any discount on it
+  count smallint not null default 1, -- "2 @ 1.29" is a count of 2
+  name text, -- plain grocery name, like "Ground beef"; null = not tracked (bags, deposits)
+  item_id uuid references item on delete set null -- the household item that name is, once matched
+);
+create index if not exists receipt_line_receipt_idx on receipt_line (receipt_id, position);
+create index if not exists receipt_line_item_idx on receipt_line (item_id);

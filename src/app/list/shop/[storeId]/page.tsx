@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { loadLayout, requireHousehold } from "@/lib/household";
 import { carryForwardOneOffs, ensureList, listVersion, loadListLines } from "@/lib/list";
+import { loadPriceBook } from "@/lib/receipts";
 import { isValidDate, listWeekFor, todayIn, weekStart } from "@/lib/week";
 import { ShopMode } from "./ShopMode";
 
@@ -21,6 +22,8 @@ export default async function ShopPage({
   const list = await ensureList(household.id, week);
   if (week === currentWeek) await carryForwardOneOffs(household.id, list); // in case Shop is opened before List
   const version = await listVersion(list.id); // read first, so a change in between shows up right away
-  const lines = await loadListLines(list.id);
-  return <ShopMode storeId={storeId} listId={list.id} version={version} week={week} layout={layout} initialLines={lines} />;
+  const [lines, prices] = await Promise.all([loadListLines(list.id), loadPriceBook(household.id)]);
+  return (
+    <ShopMode storeId={storeId} listId={list.id} version={version} week={week} layout={layout} initialLines={lines} prices={prices} />
+  );
 }

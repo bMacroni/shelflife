@@ -8,6 +8,8 @@ import { LineSheet, useLongPress } from "@/components/LineSheet";
 import { useLiveList } from "@/components/useLiveList";
 import { groupByStore, type LayoutData } from "@/lib/grouping";
 import type { ListLine } from "@/lib/list";
+import { estimateTotal, expectedPrice, formatCents, type PriceBook } from "@/lib/prices";
+import { formatShortDate } from "@/lib/week";
 import { removeFromList, setChecked, setHaveIt } from "./actions";
 
 // Store banners and section chips cycle through the Night Market colors.
@@ -22,6 +24,7 @@ export function ListView({
   layout,
   mealTitles,
   week,
+  prices,
 }: {
   listId: string;
   version: string;
@@ -30,6 +33,8 @@ export function ListView({
   layout: LayoutData;
   mealTitles: Record<string, string>;
   week: string;
+  /** Last prices from receipts, to show what the list should cost. */
+  prices: PriceBook;
 }) {
   const [editing, setEditing] = useState<ListLine | null>(null);
   const [menu, setMenu] = useState<ListLine | null>(null);
@@ -158,6 +163,7 @@ export function ListView({
           key={line.id}
           line={line}
           section={sectionNames.get(line.section_id ?? "")}
+          price={expectedPrice(prices, line.item_id, line.store_id)}
           onTap={() => (line.checked && !line.have_it ? uncheck(line) : mark(line, !line.have_it))}
           onHold={() => setMenu(line)}
         />
@@ -181,7 +187,9 @@ export function ListView({
         </section>
       )}
       {stores.map((store) => {
-        const count = store.sections.reduce((n, s) => n + s.lines.filter((l) => !l.have_it && !l.checked).length, 0);
+        const toGet = store.sections.flatMap((s) => s.lines.filter((l) => !l.have_it && !l.checked));
+        const count = toGet.length;
+        const estimate = estimateTotal(prices, toGet, store.isEither ? undefined : store.storeId);
         return (
           <section key={store.storeId} className="mb-7">
             <div className={`mb-3 flex items-center gap-3 rounded-[1.75rem] px-5 py-4 ${storeTone(store.storeId)}`}>
@@ -189,6 +197,7 @@ export function ListView({
                 <h2 className="truncate font-display text-2xl font-extrabold uppercase leading-none">{store.name}</h2>
                 <p className="mt-1 text-xs font-bold uppercase tracking-wide opacity-75">
                   {count === 0 ? "All set" : `${count} to get`}
+                  {count > 0 && estimate.priced > 0 && ` · about ${formatCents(estimate.cents, { round: true })}`}
                 </p>
               </div>
               {!store.isEither && count > 0 && (
@@ -243,6 +252,9 @@ export function ListView({
       {menu && (
         <ItemMenu
           line={menu}
+          prices={Object.entries(prices[menu.item_id] ?? {})
+            .map(([storeId, p]) => ({ store: layout.stores.find((s) => s.id === storeId)?.name ?? "", ...p }))
+            .filter((p) => p.store)}
           meals={menu.sources.map((id) => mealTitles[id]).filter(Boolean)}
           onClose={() => setMenu(null)}
           onMark={(haveIt) => {
@@ -282,11 +294,13 @@ export function ListView({
 function Tile({
   line,
   section,
+  price,
   onTap,
   onHold,
 }: {
   line: ListLine;
   section?: string;
+  price: number | null;
   onTap: () => void;
   onHold: () => void;
 }) {
@@ -332,8 +346,10 @@ function Tile({
           <span className={`${labelled ? "line-clamp-1" : "line-clamp-2"} text-[15px] font-bold leading-tight ${have || inCart ? "line-through decoration-2" : ""}`}>
             {line.item.name}
           </span>
-          {line.quantity_text && (
-            <span className={`mt-0.5 block truncate text-xs ${have ? "text-night/70" : "text-stone-500"}`}>{line.quantity_text}</span>
+          {(line.quantity_text || (price != null && !have)) && (
+            <span className={`mt-0.5 block truncate text-xs ${have ? "text-night/70" : "text-stone-500"}`}>
+              {[line.quantity_text, price != null && !have ? formatCents(price) : ""].filter(Boolean).join(" · ")}
+            </span>
           )}
           {inCart && <span className="mt-0.5 block text-[10px] font-extrabold uppercase text-brand">In cart</span>}
           {!have && !inCart && line.from_last_week && <span className="mt-0.5 block text-[10px] font-semibold text-stone-500">LAST WEEK</span>}
@@ -345,6 +361,7 @@ function Tile({
 
 function ItemMenu({
   line,
+  prices,
   meals,
   onClose,
   onMark,
@@ -352,6 +369,7 @@ function ItemMenu({
   onRemove,
 }: {
   line: ListLine;
+  prices: { store: string; cents: number; date: string }[];
   meals: string[];
   onClose: () => void;
   onMark: (haveIt: boolean) => void;
@@ -369,6 +387,11 @@ function ItemMenu({
         <h2 className="font-display text-xl font-extrabold">{line.item.name}</h2>
         {line.quantity_text && <p className="text-sm text-stone-500">{line.quantity_text}</p>}
         {meals.length > 0 && <p className="mt-2 text-sm text-stone-600">For {meals.join(", ")}</p>}
+        {prices.length > 0 && (
+          <p className="mt-2 text-sm text-stone-600">
+            Last paid {prices.map((p) => `${formatCents(p.cents)} at ${p.store} (${formatShortDate(p.date)})`).join(", ")}
+          </p>
+        )}
         <div className="mt-5 grid gap-2">
           <button className="btn-primary" onClick={() => onMark(!line.have_it)}>
             <Icon name={line.have_it ? "repeat" : "check"} size={18} />

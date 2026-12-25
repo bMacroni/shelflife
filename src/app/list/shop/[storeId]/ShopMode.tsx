@@ -8,6 +8,7 @@ import { LineSheet, useLongPress } from "@/components/LineSheet";
 import { useLiveList } from "@/components/useLiveList";
 import { sectionsInOrder, type LayoutData } from "@/lib/grouping";
 import type { ListLine } from "@/lib/list";
+import { estimateTotal, expectedPrice, formatCents, type PriceBook } from "@/lib/prices";
 import { applyPending, enqueue, linesKey, parseQueue, queueKey, settle, type Queue } from "@/lib/offline-queue";
 import { fetchLines, moveToStore } from "../../actions";
 
@@ -24,6 +25,7 @@ export function ShopMode({
   week,
   layout,
   initialLines,
+  prices,
 }: {
   storeId: string;
   listId: string;
@@ -31,6 +33,8 @@ export function ShopMode({
   week: string;
   layout: LayoutData;
   initialLines: ListLine[];
+  /** Last prices from receipts, for a rough running total of the cart. */
+  prices: PriceBook;
 }) {
   // The server's lines, and check-offs still waiting on this phone for a signal.
   const [serverLines, setServerLines] = useState(initialLines);
@@ -183,7 +187,9 @@ export function ShopMode({
       }))
       .filter((g) => g.lines.length > 0),
   }));
-  const remaining = groups.flatMap((g) => g.sections.flatMap((s) => s.lines)).filter((l) => !l.checked).length;
+  const here = groups.flatMap((g) => g.sections.flatMap((s) => s.lines));
+  const remaining = here.filter((l) => !l.checked).length;
+  const cart = estimateTotal(prices, here.filter((l) => l.checked), store.id);
   const unsorted = visible.filter((l) => !l.store_id || !l.section_id);
 
   return (
@@ -213,6 +219,12 @@ export function ShopMode({
         <p className="text-xs font-bold uppercase tracking-wide opacity-75">Shopping</p>
         <h1 className="font-display text-4xl font-extrabold uppercase leading-none">{store.name}</h1>
         <p className="mt-2 font-display text-lg font-extrabold">{remaining === 0 ? "All done here" : `${remaining} left`}</p>
+        {cart.priced > 0 && (
+          <p className="text-sm font-bold opacity-75">
+            In the cart: about {formatCents(cart.cents)}
+            {cart.unpriced > 0 && ` plus ${cart.unpriced} not priced yet`}
+          </p>
+        )}
       </header>
 
       {offline && (
@@ -250,6 +262,7 @@ export function ShopMode({
                       key={line.id}
                       line={line}
                       section={section.name}
+                      price={expectedPrice(prices, line.item_id, store.id)}
                       otherStoreName={otherStore?.name ?? (otherStores.length > 1 ? "another store" : undefined)}
                       onToggle={() => toggle(line)}
                       onMove={() => (otherStore ? moveToOther(line) : setEditing(line))}
@@ -262,6 +275,11 @@ export function ShopMode({
           </section>
         ),
       )}
+
+      <Link href={`/more/receipts/new?store=${store.id}`} className={`${remaining === 0 ? "btn-primary" : "btn-secondary"} mt-2 w-full`}>
+        <Icon name="camera" size={18} />
+        Snap the receipt
+      </Link>
 
       {editing && (
         <LineSheet
@@ -280,6 +298,7 @@ export function ShopMode({
 function ShopRow({
   line,
   section,
+  price,
   otherStoreName,
   onToggle,
   onMove,
@@ -287,6 +306,7 @@ function ShopRow({
 }: {
   line: ListLine;
   section?: string;
+  price: number | null;
   otherStoreName?: string;
   onToggle: () => void;
   onMove: () => void;
@@ -313,6 +333,7 @@ function ShopRow({
         <span className={`text-lg font-bold leading-tight ${line.checked ? "font-normal text-stone-400 line-through" : ""}`}>
           {line.item.name}
           {line.quantity_text && <span className="text-stone-500">, {line.quantity_text}</span>}
+          {price != null && <span className="block text-sm font-normal text-stone-500">about {formatCents(price)}</span>}
         </span>
       </button>
       {otherStoreName && !line.checked && (
