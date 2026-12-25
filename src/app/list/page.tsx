@@ -19,7 +19,7 @@ export default async function ListPage({ searchParams }: { searchParams: Promise
   const list = await ensureList(household.id, week);
   // The list always matches the current plan and staples; this week's list also picks up last week's open one-offs.
   const meals = await rebuildList(household.id, list, { carryForward: week === currentWeek });
-  const { version, lines: allLines, layout, carried } = await loadListScreen(household.id, list);
+  const { version, lines: allLines, layout, carried, prices } = await loadListScreen(household.id, list);
   const lines = allLines.map((l) => ({ ...l, from_last_week: l.origin === "one_off" && carried.has(l.item_id) }));
   const mealTitles = Object.fromEntries(meals.map((m) => [m.id, m.recipe?.title ?? m.free_text ?? ""]));
   // Household supplies that are probably running out, suggested on this week's list only.
@@ -82,7 +82,16 @@ export default async function ListPage({ searchParams }: { searchParams: Promise
           </ul>
         </section>
       )}
-      <ListView listId={list.id} version={version} lines={lines} carriedIds={[...carried]} layout={layout} mealTitles={mealTitles} week={week} />
+      <ListView
+        listId={list.id}
+        version={version}
+        lines={lines}
+        carriedIds={[...carried]}
+        layout={layout}
+        mealTitles={mealTitles}
+        week={week}
+        prices={prices}
+      />
     </Page>
   );
 }

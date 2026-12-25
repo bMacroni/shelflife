@@ -3,6 +3,7 @@
 import { batch, query, queryOne, transaction, type Statement } from "./db";
 import { layoutStatements, type Layout } from "./household";
 import { buildDesiredLines, planListChanges, type ExistingLine, type PlanStaple } from "./list-builder";
+import { lastPricesStatement, toPriceBook, type PriceBook, type PriceRow } from "./prices";
 import { addDays } from "./week";
 import type { GroceryList, Item, ListItem, PlannedMeal } from "./types";
 
@@ -242,15 +243,23 @@ export async function loadListScreen(householdId: string, list: GroceryList): Pr
   lines: ListLine[];
   layout: Layout;
   carried: Set<string>;
+  prices: PriceBook;
 }> {
-  const [version, lines, stores, sections, order, carried] = await batch<
-    [{ v: string }, LineRow, Layout["stores"][number], Layout["sections"][number], Layout["order"][number], { item_id: string }]
-  >([versionStatement(list.id), linesStatement(list.id), ...layoutStatements(householdId), carriedStatement(householdId, list)]);
+  const [version, lines, stores, sections, order, carried, prices] = await batch<
+    [{ v: string }, LineRow, Layout["stores"][number], Layout["sections"][number], Layout["order"][number], { item_id: string }, PriceRow]
+  >([
+    versionStatement(list.id),
+    linesStatement(list.id),
+    ...layoutStatements(householdId),
+    carriedStatement(householdId, list),
+    lastPricesStatement(householdId),
+  ]);
   return {
     version: version[0]?.v ?? "",
     lines: toLines(lines),
     layout: { stores, sections, order },
     carried: new Set(carried.map((r) => r.item_id)),
+    prices: toPriceBook(prices),
   };
 }
 
