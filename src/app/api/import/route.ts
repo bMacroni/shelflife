@@ -4,11 +4,8 @@ import { NextResponse } from "next/server";
 import { currentUser } from "@/lib/auth";
 import { queryOne } from "@/lib/db";
 import { findRecipeByUrl } from "@/lib/recipes";
-import { cleanUrl, fetchPage, FetchPageError, pageProblem } from "@/lib/fetch-page";
-import {
-  extractImage, extractJsonLd, extractMicrodata, extractTitle, pageText, type ExtractedRecipe,
-} from "@/lib/recipe-extract";
-import { aiEnabled, extractRecipeWithAI } from "@/lib/ai";
+import { cleanUrl } from "@/lib/fetch-page";
+import { readRecipeFromLink } from "@/lib/import-recipe";
 
 export type ImportPreview = {
   source_url: string;
@@ -43,79 +40,37 @@ export async function POST(request: Request) {
   if (existing) return NextResponse.json({ existing_recipe_id: existing });
 
   const hostname = new URL(sourceUrl).hostname.replace(/^www\./, "");
-  const linkOnly = (title: string | null, image: string | null, message: string): ImportPreview => ({
-    source_url: sourceUrl,
-    title: title || hostname,
-    image_url: image,
-    servings: null,
-    prep_min: null,
-    cook_min: null,
-    ingredients: [],
-    steps: [],
-    import_method: "link_only",
-    needs_review: true,
-    message,
-  });
-
-  // One line per import in Vercel's logs, so a failed import shows what the site sent back.
-  const log = (status: number | null, result: string) =>
-    console.log(JSON.stringify({ event: "recipe_import", host: hostname, status, result }));
-
-  let html: string;
-  let status: number;
-  try {
-    ({ html, status } = await fetchPage(sourceUrl));
-  } catch (error) {
-    const reason = error instanceof FetchPageError ? error.message : "Couldn't open that page.";
-    log(null, `fetch_failed: ${reason}`);
-    return NextResponse.json(linkOnly(null, null, `${reason} You can paste the recipe's text instead, or save just the link.`));
+  const read = await readRecipeFromLink(sourceUrl);
+  if (read.kind === "link_only") {
+    const preview: ImportPreview = {
+      source_url: sourceUrl,
+      title: read.title || hostname,
+      image_url: read.image_url,
+      servings: null,
+      prep_min: null,
+      cook_min: null,
+      ingredients: [],
+      steps: [],
+      import_method: "link_only",
+      needs_review: true,
+      message: `${read.reason} You can paste the recipe's text instead, or save just the link.`,
+    };
+    return NextResponse.json(preview);
   }
 
-  const problem = pageProblem(status, html, hostname);
-  if (problem) {
-    log(status, "blocked_or_error");
-    return NextResponse.json(linkOnly(null, null, `${problem} You can paste the recipe's text instead, or save just the link.`));
-  }
-
-  const toPreview = (r: ExtractedRecipe, method: ImportPreview["import_method"], review: boolean): ImportPreview => ({
+  const r = read.recipe;
+  const preview: ImportPreview = {
     source_url: sourceUrl,
     title: r.title,
-    image_url: r.image_url ?? extractImage(html),
+    image_url: read.image_url,
     servings: r.servings,
     prep_min: r.prep_min,
     cook_min: r.cook_min,
     ingredients: r.ingredients,
     steps: r.steps,
-    import_method: method,
-    needs_review: review,
-    message: review ? "Check this one: the recipe was read by AI." : null,
-  });
-
-  const jsonld = extractJsonLd(html);
-  if (jsonld) {
-    log(status, "jsonld");
-    return NextResponse.json(toPreview(jsonld, "jsonld", false));
-  }
-
-  const microdata = extractMicrodata(html);
-  if (microdata) {
-    log(status, "microdata");
-    return NextResponse.json(toPreview(microdata, "microdata", false));
-  }
-
-  const ai = await extractRecipeWithAI(pageText(html));
-  if (ai) {
-    log(status, "ai");
-    return NextResponse.json(toPreview(ai, "ai", true));
-  }
-
-  log(status, aiEnabled() ? "no_recipe_found" : "no_recipe_found_ai_off");
-
-  return NextResponse.json(
-    linkOnly(
-      extractTitle(html),
-      extractImage(html),
-      "This page didn't share its recipe (it may need a sign-in). You can paste the recipe's text instead, or save just the link.",
-    ),
-  );
+    import_method: read.method,
+    needs_review: read.needs_review,
+    message: read.needs_review ? "Check this one: the recipe was read by AI." : null,
+  };
+  return NextResponse.json(preview);
 }
