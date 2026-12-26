@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const PUBLIC_PATHS = ["/login", "/setup", "/invite"];
+// /.well-known holds the connector's sign-in details (OAuth metadata), which Claude reads before anyone signs in.
+const PUBLIC_PATHS = ["/login", "/setup", "/invite", "/.well-known"];
 
 // Sends visitors without a session cookie to /login. Pages check the session itself in the database.
 export function middleware(request: NextRequest) {

@@ -26,6 +26,10 @@ npm run dev
 
 A read-only API at `/api/dashboard` gives tonight's dinner and the grocery items still left, behind a secret key. It's off until `SHELFLIFE_DASHBOARD_KEY` is set. How to turn it on and call it: [docs/dashboard-api.md](docs/dashboard-api.md).
 
+## Use it from Claude
+
+Shelf Life is also an MCP server at `/api/mcp`. Add `https://<your-site>/api/mcp` as a custom connector in Claude, sign in with your Shelf Life account, and Claude can plan meals, save recipes and work the grocery list. Steps and the list of tools: [docs/mcp.md](docs/mcp.md).
+
 Checks: `npm run lint` (type check), `npm test`, `npm run build`.
 
 ## How it's put together
