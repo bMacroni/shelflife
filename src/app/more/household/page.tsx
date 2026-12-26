@@ -3,6 +3,7 @@ import { Page } from "@/components/TabBar";
 import { query } from "@/lib/db";
 import { requireHousehold } from "@/lib/household";
 import { CopyLink } from "./CopyLink";
+import { NewHouseholdLink } from "./NewHouseholdLink";
 
 export default async function HouseholdPage() {
   const { household } = await requireHousehold();
@@ -27,6 +28,12 @@ export default async function HouseholdPage() {
       <h2 className="mb-2 font-semibold">Invite someone</h2>
       <p className="mb-3 text-sm text-stone-600">Send this link. They sign in with their email and join your plan and list.</p>
       <CopyLink url={inviteUrl} />
+      <h2 className="mb-2 mt-8 font-semibold">Start a separate household</h2>
+      <p className="mb-3 text-sm text-stone-600">
+        For someone who wants their own Shelf Life, like family in another home. They get their own plan, recipes and
+        list, and don&apos;t see yours. The link works once and lasts 7 days.
+      </p>
+      <NewHouseholdLink />
     </Page>
   );
 }

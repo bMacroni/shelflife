@@ -11,7 +11,8 @@ It's a web app you add to the Android home screen. The full design is in issue #
 3. **Optional AI help.** Add `ANTHROPIC_API_KEY` in Vercel's environment variables. Without it, recipe import still works for most recipe sites, and new grocery items land in "Unsorted" until you place them once.
 4. **Deploy**, then open the site and go to `/setup` to make the first account and the household.
 5. **Invite the other adult.** Go to **More > Household**, copy the invite link, and send it. They make their own account from that link.
-6. **Install on Android.** In Chrome, open the menu and tap **Add to Home screen**.
+6. **Someone who wants their own household.** On **More > Household**, tap **Make a new household link** under *Start a separate household* and send it. The link opens the setup page for them, makes a fully separate household, works once and lasts 7 days. You don't need `ALLOW_NEW_HOUSEHOLDS` for this.
+7. **Install on Android.** In Chrome, open the menu and tap **Add to Home screen**.
 
 ## Run it on a computer
 

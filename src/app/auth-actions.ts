@@ -2,8 +2,9 @@
 
 import { redirect } from "next/navigation";
 import { checkLogin, createUser, currentUser, endSession, startSession, validatePassword } from "@/lib/auth";
-import { queryOne } from "@/lib/db";
-import { createHousehold, householdCount, joinHousehold } from "@/lib/household";
+import { query, queryOne } from "@/lib/db";
+import { createHousehold, householdCount, householdExists, joinHousehold } from "@/lib/household";
+import { householdIdForNote, newHouseholdKey, readNewHouseholdToken } from "@/lib/new-household-invite";
 
 function safeNext(value: FormDataEntryValue | null): string {
   const next = String(value ?? "/");
@@ -28,19 +29,40 @@ export async function signOut() {
   redirect("/login");
 }
 
-/** First-time setup: makes an account and a new household. */
+/**
+ * Setup: makes an account and a new household. Open for the very first household, when
+ * ALLOW_NEW_HOUSEHOLDS is "true", or with a new household link from More > Household.
+ */
 export async function setUp(formData: FormData) {
-  const allowed = process.env.ALLOW_NEW_HOUSEHOLDS === "true" || (await householdCount()) === 0;
-  if (!allowed) back("/setup", "Shelf Life is already set up here. Ask for an invite link.");
+  const invite = String(formData.get("invite") ?? "");
+  const page = invite ? `/setup?invite=${encodeURIComponent(invite)}` : "/setup";
+  let householdId: string | undefined;
+  if (invite) {
+    const key = newHouseholdKey();
+    const note = readNewHouseholdToken(invite, key);
+    if (!note) back(page, "This link has run out or isn't valid. Ask for a new one.");
+    householdId = householdIdForNote(note, key);
+    if (await householdExists(householdId)) back(page, "This link was already used to start a household.");
+  } else {
+    const allowed = process.env.ALLOW_NEW_HOUSEHOLDS === "true" || (await householdCount()) === 0;
+    if (!allowed) back("/setup", "Shelf Life is already set up here. Ask for an invite link.");
+  }
   const password = String(formData.get("password") ?? "");
   const problem = validatePassword(password);
-  if (problem) back("/setup", problem);
+  if (problem) back(page, problem);
   let userId: string;
   try {
     userId = (await createUser(String(formData.get("email") ?? ""), password)).id;
-    await createHousehold(userId, String(formData.get("household") ?? ""), String(formData.get("name") ?? ""));
   } catch (error) {
-    back("/setup", (error as Error).message);
+    back(page, (error as Error).message);
+  }
+  try {
+    await createHousehold(userId, String(formData.get("household") ?? ""), String(formData.get("name") ?? ""), householdId);
+  } catch (error) {
+    // Don't leave an account with no household behind, or the email can't be used again.
+    await query("delete from app_user where id = $1", [userId]).catch(() => {});
+    const used = householdId && /duplicate key|unique/i.test((error as Error).message);
+    back(page, used ? "This link was already used to start a household." : (error as Error).message);
   }
   await startSession(userId);
   redirect("/week");

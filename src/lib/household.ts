@@ -50,8 +50,13 @@ export async function householdCount(): Promise<number> {
 }
 
 /** New household with Aldi, Trader Joe's, Either and the design's sections in each store's walking order. */
-export async function createHousehold(userId: string, householdName: string, displayName: string): Promise<string> {
-  const hid = randomUUID();
+export async function createHousehold(
+  userId: string,
+  householdName: string,
+  displayName: string,
+  id: string = randomUUID(),
+): Promise<string> {
+  const hid = id;
   const values: unknown[] = [hid];
   const sectionRows = SECTIONS.map(([name, aldi, tj], i) => {
     values.push(name, aldi, tj);
@@ -80,6 +85,10 @@ export async function createHousehold(userId: string, householdName: string, dis
     },
   ]);
   return hid;
+}
+
+export async function householdExists(id: string): Promise<boolean> {
+  return Boolean(await queryOne("select 1 from household where id = $1", [id]));
 }
 
 export async function joinHousehold(userId: string, inviteCode: string, displayName: string): Promise<string> {
