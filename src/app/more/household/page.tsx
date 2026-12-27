@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { Page } from "@/components/TabBar";
 import { query } from "@/lib/db";
 import { requireHousehold } from "@/lib/household";
+import { linkOrigin } from "@/lib/site";
 import { CopyLink } from "./CopyLink";
 import { NewHouseholdLink } from "./NewHouseholdLink";
 
@@ -12,7 +13,7 @@ export default async function HouseholdPage() {
     [household.id],
   );
   const h = await headers();
-  const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
+  const origin = linkOrigin(`${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}`);
   const inviteUrl = `${origin}/invite/${household.invite_code}`;
 
   return (
