@@ -7,7 +7,7 @@ Shelf Life has an MCP server at `/api/mcp`, so Claude can read and change the me
 1. On a computer or in a phone's browser, open claude.ai and sign in.
 2. Go to **Customize > Connectors** (in older layouts, **Settings > Connectors**).
 3. Click **Add custom connector**.
-4. Name: `Shelf Life`. Remote MCP server URL: `https://shelflife-livid.vercel.app/api/mcp` (exactly, with `/api/mcp` on the end). Leave the advanced settings alone.
+4. Name: `Shelf Life`. Remote MCP server URL: `https://sl.mind-clear.com/api/mcp` (exactly, with `/api/mcp` on the end). Leave the advanced settings alone. (The old address, `https://shelflife-livid.vercel.app/api/mcp`, still works for anyone already connected with it.)
 5. Click **Add**, then **Connect**.
 6. A Shelf Life page opens. Sign in with your Shelf Life email and password (or tap **Allow** if that browser is already signed in to Shelf Life).
 7. Back in Claude, the connector shows as connected. It also works in the Claude app on Android once it's added.
@@ -53,7 +53,7 @@ Nothing is stored in the database. Client ids, codes and tokens are signed with 
 ## Try it with Claude Code
 
 ```
-claude mcp add --transport http shelf-life https://shelflife-livid.vercel.app/api/mcp
+claude mcp add --transport http shelf-life https://sl.mind-clear.com/api/mcp
 ```
 
 Then run `/mcp` in Claude Code and pick **Authenticate**.
